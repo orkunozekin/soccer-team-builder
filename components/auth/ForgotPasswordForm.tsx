@@ -54,8 +54,10 @@ export function ForgotPasswordForm() {
         <Input
           id="email"
           type="email"
-          placeholder="Enter your email"
+          placeholder="you@club.com"
           value={email}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'forgot-password-error' : undefined}
           onChange={e => setEmail(e.target.value)}
           required
           disabled={loading}
@@ -64,7 +66,7 @@ export function ForgotPasswordForm() {
         />
       </div>
 
-      <FormError message={error} />
+      <FormError id="forgot-password-error" message={error} />
 
       <Button
         type="submit"

@@ -22,8 +22,7 @@ vi.mock('@/lib/firebase/auth', () => ({
 }))
 
 vi.mock('@/lib/api/client', () => ({
-  recordAuditEventAPI: (...args: unknown[]) =>
-    recordAuditEventAPIMock(...args),
+  recordAuditEventAPI: (...args: unknown[]) => recordAuditEventAPIMock(...args),
   redeemInviteAPI: vi.fn(),
 }))
 
@@ -62,22 +61,85 @@ describe('RegisterForm', () => {
 
     render(<RegisterForm />)
 
-    await user.type(screen.getByLabelText('Display Name'), 'Alex')
+    await user.type(screen.getByLabelText('Display name'), 'Alex')
     await user.type(screen.getByLabelText('Email'), 'alex@example.com')
-    await user.type(screen.getByLabelText('Password'), 'secret1')
-    await user.type(screen.getByLabelText('Confirm Password'), 'secret1')
-    await user.click(screen.getByRole('button', { name: /Create Account/i }))
+    await user.type(
+      screen.getByLabelText('Password', { selector: 'input' }),
+      'secret1'
+    )
+    await user.type(screen.getByLabelText('Confirm password'), 'secret1')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(getAuthErrorMessageMock).toHaveBeenCalledWith(
       authError,
       'Failed to create account. Please try again.',
       'register'
     )
-    expect(
-      screen.getByText(
-        'An account with this email already exists. Try signing in instead.'
-      )
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'An account with this email already exists. Try signing in instead.'
+    )
     expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it('describes the password rule before anything is typed', () => {
+    render(<RegisterForm />)
+    const password = screen.getByLabelText('Password', { selector: 'input' })
+    expect(password).toHaveAccessibleDescription('At least 6 characters')
+    expect(password).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('shows field errors on blur and ties them to their inputs', async () => {
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+
+    const email = screen.getByLabelText('Email')
+    await user.type(email, 'alex')
+    await user.tab()
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveAccessibleDescription(
+      'Enter a valid email, like you@club.com'
+    )
+
+    const password = screen.getByLabelText('Password', { selector: 'input' })
+    await user.type(password, 'abc')
+    await user.tab()
+    expect(password).toHaveAccessibleDescription('Use at least 6 characters')
+
+    const confirm = screen.getByLabelText('Confirm password')
+    await user.type(confirm, 'abcdef')
+    await user.tab()
+    expect(confirm).toHaveAccessibleDescription("Passwords don't match")
+
+    // Fixing the password re-checks the confirmation.
+    await user.clear(password)
+    await user.type(password, 'abcdef')
+    await user.tab()
+    expect(password).toHaveAccessibleDescription('At least 6 characters')
+    expect(confirm).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('does not submit until every field is valid', async () => {
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(registerUserMock).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Display name')).toHaveAccessibleDescription(
+      'Enter the name teammates know you by'
+    )
+    expect(screen.getByLabelText('Confirm password')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    )
+  })
+
+  it('focuses the first invalid field on submit, including passwords', async () => {
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+    await user.type(screen.getByLabelText('Display name'), 'Alex')
+    await user.type(screen.getByLabelText('Email'), 'alex@example.com')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(
+      screen.getByLabelText('Password', { selector: 'input' })
+    ).toHaveFocus()
   })
 })

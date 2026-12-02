@@ -11,7 +11,7 @@ import { SidenavLink } from '@/components/layout/SidenavLink'
 import type { ClubWorkspaceSection } from '@/lib/hooks/useClubWorkspace'
 import type { ClubSubNavSection } from '@/lib/utils/resolveSelectedClub'
 
-const CLUB_SECTION_ICONS: Record<ClubSubNavSection, LucideIcon> = {
+export const CLUB_SECTION_ICONS: Record<ClubSubNavSection, LucideIcon> = {
   matches: Calendar,
   roster: Users,
   invites: MailPlus,

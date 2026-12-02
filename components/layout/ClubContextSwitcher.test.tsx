@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ClubContextSwitcher } from './ClubContextSwitcher'
+import type { ClubSwitchResult } from '@/lib/hooks/useClubWorkspace'
 import type { ClubMembershipWithClub } from '@/types/club'
 
 function membership(
@@ -169,5 +170,49 @@ describe('ClubContextSwitcher', () => {
   it('disables the trigger while a switch is in flight', () => {
     renderSwitcher({ switching: true })
     expect(screen.getByLabelText('Switch club')).toBeDisabled()
+  })
+
+  it('spins on the chosen club and closes once the switch lands', async () => {
+    const user = userEvent.setup()
+    let finish: (result: ClubSwitchResult) => void = () => {}
+    const onSwitch = vi.fn(
+      () => new Promise<ClubSwitchResult>(resolve => (finish = resolve))
+    )
+    const props = {
+      clubName: 'Alpha FC',
+      role: 'player' as const,
+      clubId: 'alpha',
+      memberships: many.slice(0, 2),
+      showCreateClub: false,
+      onSwitch,
+    }
+    const { rerender } = render(
+      <ClubContextSwitcher {...props} switching={false} />
+    )
+    await user.click(screen.getByLabelText('Switch club'))
+    await user.click(screen.getByRole('button', { name: /beta united/i }))
+    expect(onSwitch).toHaveBeenCalledWith('beta')
+
+    rerender(<ClubContextSwitcher {...props} switching />)
+    const row = screen.getByRole('button', { name: /beta united/i })
+    expect(row).toHaveAttribute('aria-busy', 'true')
+    expect(within(row).getByLabelText('Switching')).toBeInTheDocument()
+
+    rerender(<ClubContextSwitcher {...props} switching={false} />)
+    await act(async () => finish({ ok: true }))
+    expect(
+      screen.queryByRole('button', { name: /beta united/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('closes without switching when the current club is picked', async () => {
+    const user = userEvent.setup()
+    const { onSwitch } = renderSwitcher()
+    await user.click(screen.getByLabelText('Switch club'))
+    await user.click(screen.getByRole('button', { name: /alpha fc/i }))
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('button', { name: /beta united/i })
+    ).not.toBeInTheDocument()
   })
 })

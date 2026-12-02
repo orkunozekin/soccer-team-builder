@@ -97,8 +97,10 @@ export function LoginForm({
         <Input
           id="email"
           type="email"
-          placeholder="Enter your email"
+          placeholder="you@club.com"
           value={email}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'login-error' : undefined}
           onChange={e => setEmail(e.target.value)}
           required
           disabled={loading || googleLoading}
@@ -119,8 +121,9 @@ export function LoginForm({
         </div>
         <PasswordInput
           id="password"
-          placeholder="Enter your password"
           value={password}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'login-error' : undefined}
           onChange={e => setPassword(e.target.value)}
           required
           disabled={loading || googleLoading}
@@ -129,7 +132,7 @@ export function LoginForm({
         />
       </div>
 
-      <FormError message={error} />
+      <FormError id="login-error" message={error} />
 
       <Button
         type="submit"

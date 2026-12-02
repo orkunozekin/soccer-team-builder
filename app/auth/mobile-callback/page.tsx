@@ -72,8 +72,8 @@ export default function MobileAuthCallbackPage() {
   }, [])
 
   return (
-    <main className="flex min-h-[50vh] items-center justify-center px-4">
+    <div className="flex min-h-[50vh] items-center justify-center px-4">
       <p className="text-center text-sm text-muted-foreground">{message}</p>
-    </main>
+    </div>
   )
 }
