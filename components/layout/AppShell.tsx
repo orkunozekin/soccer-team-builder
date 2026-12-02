@@ -43,7 +43,7 @@ function SkipLink() {
   return (
     <a
       href={`#${CONTENT_ID}`}
-      className="sr-only rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground outline-none focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus-visible:ring-2 focus-visible:ring-ring"
+      className="sr-only rounded-md bg-primary text-sm font-semibold text-primary-foreground outline-none focus:not-sr-only focus:fixed focus:px-4 focus:py-2 focus:left-3 focus:top-3 focus:z-50 focus-visible:ring-2 focus-visible:ring-ring"
     >
       Skip to content
     </a>
