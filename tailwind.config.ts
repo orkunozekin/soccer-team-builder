@@ -16,30 +16,19 @@ const config: Config = {
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
       colors: {
-        'neutral-10': '#11151B',
-        'neutral-20': '#232C35',
-        'neutral-30': '#36444D',
-        'neutral-40': '#4A5C64',
-        'neutral-50': '#657A80',
-        'neutral-60': '#8E9FA4',
-        'neutral-70': '#A9B9BC',
-        'neutral-80': '#C4D1D4',
-        'neutral-90': '#E1E8EA',
-        'neutral-95': '#F0F4F5',
-        'neutral-98': '#F9FBFB',
+        // Legacy keys still used by components/matches/* and ProfileBadge.
+        // Remove once those move to theme tokens.
         'pinny-orange': '#FF8641',
-        'pinny-green': '#BAE87B',
-        'pinny-blue': '#8BC3DC',
-        'red-10': '#250704',
-        'red-20': '#570F0C',
-        'red-30': '#861719',
         'red-40': '#B82215',
         'red-50': '#D72A1C',
-        'red-60': '#E60000',
         'red-70': '#FF7A7B',
-        'red-80': '#FFB5B3',
-        'red-90': '#FFD8D6',
-        'red-95': '#FFF3F2',
+        // Team bib colours (lib/constants/teamColors.ts), fixed in both themes.
+        bib: {
+          orange: '#FF8641',
+          green: '#BAE87B',
+          blue: '#8BC3DC',
+          red: '#FF7A7B',
+        },
         // Floodlight (dark) / Daylight (light) palette. Values are RGB
         // triplets in app/globals.css (:root = Daylight, .dark = Floodlight)
         // so opacity modifiers like text-chalk/70 keep working.
@@ -56,6 +45,7 @@ const config: Config = {
         lime: 'rgb(var(--fl-lime) / <alpha-value>)',
         mist: 'rgb(var(--fl-mist) / <alpha-value>)',
         dim: 'rgb(var(--fl-dim) / <alpha-value>)',
+        control: 'rgb(var(--fl-control) / <alpha-value>)',
         'live-text': 'rgb(var(--fl-live-text) / <alpha-value>)',
         'live-pill': 'rgb(var(--fl-live-pill) / <alpha-value>)',
         'live-pill-border': 'rgb(var(--fl-live-pill-border) / <alpha-value>)',
@@ -203,14 +193,6 @@ const config: Config = {
           '0%, 100%': { opacity: '1' },
           '50%': { opacity: '0.75' },
         },
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-4px)' },
-        },
-        'ball-spin': {
-          '0%': { transform: 'rotate(0deg)' },
-          '100%': { transform: 'rotate(360deg)' },
-        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
@@ -223,8 +205,6 @@ const config: Config = {
         'pulse-ring': 'pulse-ring 1.5s ease-in-out infinite',
         'rsvp-glow': 'rsvp-glow 1s ease-out',
         'badge-pulse': 'badge-pulse 2s ease-in-out infinite',
-        float: 'float 3s ease-in-out infinite',
-        'ball-spin': 'ball-spin 4s linear infinite',
       },
     },
   },

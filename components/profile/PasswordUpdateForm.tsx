@@ -15,7 +15,7 @@ import { useAuth } from '@/lib/hooks/useAuth'
 
 const formLabelClass = 'text-base font-semibold text-foreground tracking-tight'
 const inputClass =
-  'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground border-input bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring'
+  'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground bg-muted/50'
 
 export function PasswordUpdateForm() {
   const { user } = useAuth()
@@ -72,7 +72,7 @@ export function PasswordUpdateForm() {
     <form onSubmit={handleSubmit} className="w-full space-y-6">
       <div className="space-y-1.5">
         <Label htmlFor="currentPassword" className={formLabelClass}>
-          Current Password
+          Current password
         </Label>
         <PasswordInput
           id="currentPassword"
@@ -88,7 +88,7 @@ export function PasswordUpdateForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="newPassword" className={formLabelClass}>
-          New Password
+          New password
         </Label>
         <PasswordInput
           id="newPassword"
@@ -104,7 +104,7 @@ export function PasswordUpdateForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="confirmNewPassword" className={formLabelClass}>
-          Confirm New Password
+          Confirm new password
         </Label>
         <PasswordInput
           id="confirmNewPassword"
@@ -132,7 +132,7 @@ export function PasswordUpdateForm() {
           loading={loading}
           className="h-11 w-full rounded-lg text-base font-semibold shadow-sm"
         >
-          Update Password
+          Update password
         </Button>
       </div>
     </form>

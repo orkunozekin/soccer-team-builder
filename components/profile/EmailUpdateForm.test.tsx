@@ -19,8 +19,7 @@ vi.mock('@/lib/firebase/auth', () => ({
 }))
 
 vi.mock('@/lib/api/client', () => ({
-  recordAuditEventAPI: (...args: unknown[]) =>
-    recordAuditEventAPIMock(...args),
+  recordAuditEventAPI: (...args: unknown[]) => recordAuditEventAPIMock(...args),
 }))
 
 describe('EmailUpdateForm', () => {
@@ -56,11 +55,8 @@ describe('EmailUpdateForm', () => {
 
     render(<EmailUpdateForm />)
 
-    await user.type(screen.getByLabelText('New Email'), 'new@example.com')
-    await user.type(
-      screen.getByLabelText('Current Password'),
-      'current-pass'
-    )
+    await user.type(screen.getByLabelText('New email'), 'new@example.com')
+    await user.type(screen.getByLabelText('Current password'), 'current-pass')
     await user.click(screen.getByRole('button', { name: /Update Email/i }))
 
     expect(requestEmailUpdateMock).toHaveBeenCalledWith(

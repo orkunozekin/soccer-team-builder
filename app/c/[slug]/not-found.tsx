@@ -9,7 +9,7 @@ export default function ClubNotFound() {
       </p>
       <Link
         href="/matches"
-        className="mt-6 inline-block text-sm font-semibold text-red-50 underline-offset-2 hover:underline"
+        className="mt-6 inline-block text-sm font-semibold text-flare underline-offset-2 hover:underline"
       >
         Back to matches
       </Link>

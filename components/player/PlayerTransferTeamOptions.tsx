@@ -15,10 +15,10 @@ const PlayerTransferTeamOptions = ({
   onReassignPlayer,
 }: Props) => {
   const colors = {
-    ORANGE: 'bg-pinny-orange',
-    GREEN: 'bg-pinny-green',
-    BLUE: 'bg-pinny-blue',
-    RED: 'bg-red-60',
+    ORANGE: 'bg-bib-orange',
+    GREEN: 'bg-bib-green',
+    BLUE: 'bg-bib-blue',
+    RED: 'bg-bib-red',
   }
 
   return (

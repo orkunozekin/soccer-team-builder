@@ -307,3 +307,10 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Going forward:** One in-flight save per document: queue saves, re-check the signed-in uid right before each queued request is sent, and hide the entry point while a save is pending. Test the order of the API calls, not just the final store state.
 - **Pointers:** `store/skillAssessmentStore.ts` (`saveQueue`), `components/matches/RSVPButton.tsx` (`showSkillStep`), `store/skillAssessmentStore.test.ts`
 - **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions; `.greptile/rules.md`
+
+### 2026-12-02 — Put reduced-motion handling in the primitive
+
+- **Source:** PR #150 · Greptile
+- **Gap:** A new `ProfileFormSkeleton` used `Skeleton`, which always added `animate-pulse`. Earlier callers had each added `motion-reduce:animate-none` themselves, so any new caller that forgot it kept pulsing for users who asked for reduced motion.
+- **Going forward:** When a shared primitive animates (pulse, press scale, transitions), add the `motion-reduce:` override in the primitive itself, not at each call site.
+- **Pointers:** `components/ui/skeleton.tsx`, `components/ui/button.tsx`

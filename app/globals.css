@@ -83,11 +83,13 @@
     --border: 90 10% 88.2%; /* #E1E4DE */
     --input: 111.4 7.4% 81.4%; /* #CDD3CC */
     --ring: 4.5 77% 47.6%; /* #D72A1C */
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    /* Daylight versions of the .dark chart set: flare, bib orange, bib
+       blue, lime, chalk, darkened to read on white turf. */
+    --chart-1: 5.2 79% 42.9%; /* flare #C42617 */
+    --chart-2: 17 88% 40%; /* #C2410C */
+    --chart-3: 199 55% 41%; /* #2F7FA3 */
+    --chart-4: 95 78% 27%; /* lime #3B7A0F */
+    --chart-5: 150 14.3% 8.2%; /* chalk #121815 */
     --radius: 0.875rem;
     /* Soccer pitch lineup surface (striped grass + white markings) */
     --pitch-surface: #2d6a2d;
@@ -106,6 +108,9 @@
     --fl-lime: 59 122 15; /* #3B7A0F */
     --fl-mist: 63 74 68; /* #3F4A44 */
     --fl-dim: 99 109 103; /* #636D67 */
+    /* Form control edges (inputs, selects, outline buttons): >=3:1 against
+       turf, turf raised and ink (WCAG 1.4.11). */
+    --fl-control: 124 133 127; /* #7C857F */
     --fl-live-text: 180 35 24; /* #B42318 */
     --fl-live-pill: 252 233 230; /* #FCE9E6 */
     --fl-live-pill-border: 243 194 187; /* #F3C2BB */
@@ -191,7 +196,8 @@
     --fl-flare: 255 90 74; /* #FF5A4A */
     --fl-lime: 186 232 123; /* #BAE87B */
     --fl-mist: 185 194 189; /* #B9C2BD */
-    --fl-dim: 111 123 116; /* #6F7B74 */
+    --fl-dim: 126 138 131; /* #7E8A83, >=4.5:1 on ink and turf */
+    --fl-control: 111 123 116; /* #6F7B74 */
     --fl-live-text: 255 179 170; /* #FFB3AA */
     --fl-live-pill: 30 20 18; /* #1E1412 */
     --fl-live-pill-border: 74 30 25; /* #4A1E19 */

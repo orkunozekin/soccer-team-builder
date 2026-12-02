@@ -54,7 +54,7 @@ export function PositionSelector({
         <SelectTrigger
           id="position"
           className={cn(
-            'h-11 rounded-lg border-input bg-muted/50 text-sm',
+            'h-11 rounded-lg bg-muted/50 text-sm',
             triggerClassName
           )}
         >
