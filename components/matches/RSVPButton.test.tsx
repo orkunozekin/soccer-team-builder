@@ -64,10 +64,14 @@ vi.mock('@/components/matches/RSVPPositionModal', () => ({
     open: boolean
     onConfirm: (position: string | null) => void
     defaultPosition: string | null
+    error?: string | null
+    goalkeeperCount?: number
   }) =>
     props.open ? (
       <div>
         <span>Position modal open</span>
+        <span>GK count {props.goalkeeperCount}</span>
+        {props.error && <p role="alert">{props.error}</p>}
         <button
           type="button"
           onClick={() => props.onConfirm(props.defaultPosition)}
@@ -167,5 +171,84 @@ describe('RSVPButton', () => {
     expect(
       screen.getByRole('button', { name: /cancel rsvp/i })
     ).toBeInTheDocument()
+  })
+
+  it('keeps the modal open with the error inside it when the RSVP fails', async () => {
+    const user = userEvent.setup()
+
+    useAuthMock.mockReturnValue({
+      user: { uid: 'user1' } as any,
+      userData: { uid: 'user1', displayName: 'Player', position: 'GK' } as any,
+    })
+    useMatchStoreMock.mockReturnValue({
+      matchRSVPs: [
+        {
+          id: 'a',
+          matchId: 'match1',
+          userId: 'u2',
+          status: 'confirmed',
+          position: 'GK',
+        },
+        {
+          id: 'b',
+          matchId: 'match1',
+          userId: 'u3',
+          status: 'confirmed',
+          position: 'ST',
+        },
+        {
+          id: 'c',
+          matchId: 'other',
+          userId: 'u4',
+          status: 'confirmed',
+          position: 'GK',
+        },
+      ],
+      addRSVP: vi.fn(),
+      removeRSVP: vi.fn(),
+    })
+    isProfileCompleteMock.mockReturnValue(true)
+    confirmRSVPAPIMock.mockRejectedValue(new Error('Team update is busy'))
+
+    render(<RSVPButton match={baseMatch} />)
+
+    await user.click(screen.getByRole('button', { name: /i'm in/i }))
+    expect(screen.getByText('GK count 1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /confirm rsvp/i }))
+
+    expect(screen.getByText(/position modal open/i)).toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Team update is busy')
+  })
+
+  it('shows button-level errors as an alert', async () => {
+    const user = userEvent.setup()
+    useAuthMock.mockReturnValue({
+      user: { uid: 'user1' } as any,
+      userData: { uid: 'user1', position: 'ST' } as any,
+    })
+    useMatchStoreMock.mockReturnValue({
+      matchRSVPs: [
+        { id: 'r1', matchId: 'match1', userId: 'user1', status: 'confirmed' },
+      ],
+      addRSVP: vi.fn(),
+      removeRSVP: vi.fn(),
+    })
+    isProfileCompleteMock.mockReturnValue(true)
+    cancelRSVPAPIMock.mockRejectedValue(new Error('Failed to cancel'))
+
+    render(<RSVPButton match={baseMatch} />)
+
+    await user.click(screen.getByRole('button', { name: /cancel rsvp/i }))
+    const confirmCancel = await screen.findByRole('button', {
+      name: 'Cancel RSVP',
+    })
+    expect(confirmCancel.className).toContain('text-flare')
+    expect(confirmCancel.className).not.toContain('bg-red-600')
+    await user.click(confirmCancel)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to cancel'
+    )
   })
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { RSVPPositionModal, type SkillStepMode } from './RSVPPositionModal'
@@ -13,10 +13,18 @@ function Harness({
   skillStep,
   skillError,
   onConfirm,
+  error,
+  loading,
+  goalkeeperCount,
+  defaultPosition = 'ST',
 }: {
   skillStep?: SkillStepMode
   skillError?: string | null
   onConfirm: (...args: unknown[]) => void | boolean | Promise<void | boolean>
+  error?: string | null
+  loading?: boolean
+  goalkeeperCount?: number
+  defaultPosition?: string | null
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -27,10 +35,13 @@ function Harness({
       <RSVPPositionModal
         open={open}
         onOpenChange={setOpen}
-        defaultPosition="ST"
+        defaultPosition={defaultPosition}
         onConfirm={onConfirm}
         skillStep={skillStep}
         skillError={skillError}
+        error={error}
+        loading={loading}
+        goalkeeperCount={goalkeeperCount}
       />
     </>
   )
@@ -56,7 +67,7 @@ describe('RSVPPositionModal', () => {
       screen.queryByRole('button', { name: 'Next' })
     ).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Confirm RSVP' }))
+    await user.click(screen.getByRole('button', { name: "I'm in · ST" }))
     expect(onConfirm).toHaveBeenCalledWith('ST', undefined)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -68,12 +79,12 @@ describe('RSVPPositionModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open modal' }))
     expect(
-      screen.queryByRole('button', { name: 'Confirm RSVP' })
+      screen.queryByRole('button', { name: "I'm in · ST" })
     ).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
     expect(screen.getByText('Your game')).toBeInTheDocument()
-    const confirm = screen.getByRole('button', { name: 'Confirm RSVP' })
+    const confirm = screen.getByRole('button', { name: "I'm in · ST" })
     expect(confirm).toBeDisabled()
     await answerAll(user)
     expect(confirm).toBeEnabled()
@@ -101,12 +112,12 @@ describe('RSVPPositionModal', () => {
         name: SKILL_QUESTIONNAIRE[0].options[0].label,
       })
     )
-    expect(screen.getByRole('button', { name: 'Confirm RSVP' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: "I'm in · ST" })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByText('Select your position')).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Confirm RSVP' })
+      screen.queryByRole('button', { name: "I'm in · ST" })
     ).not.toBeInTheDocument()
     expect(onConfirm).not.toHaveBeenCalled()
   })
@@ -118,7 +129,7 @@ describe('RSVPPositionModal', () => {
     await user.click(screen.getByRole('button', { name: 'Open modal' }))
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled()
     expect(
-      screen.queryByRole('button', { name: 'Confirm RSVP' })
+      screen.queryByRole('button', { name: "I'm in · ST" })
     ).not.toBeInTheDocument()
   })
 
@@ -132,7 +143,7 @@ describe('RSVPPositionModal', () => {
     await user.click(screen.getByRole('button', { name: 'Open modal' }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await answerAll(user)
-    await user.click(screen.getByRole('button', { name: 'Confirm RSVP' }))
+    await user.click(screen.getByRole('button', { name: "I'm in · ST" }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
 
@@ -175,5 +186,90 @@ describe('RSVPPositionModal', () => {
         name: SKILL_QUESTIONNAIRE[0].options[0].label,
       })
     ).not.toBeChecked()
+  })
+
+  describe('keyboard and errors', () => {
+    it('focuses the confirm button, which names the preselected position', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      expect(screen.getByRole('button', { name: "I'm in · ST" })).toHaveFocus()
+    })
+
+    it('confirms with Enter from the focused button', async () => {
+      const user = userEvent.setup()
+      const onConfirm = vi.fn()
+      render(<Harness onConfirm={onConfirm} />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      await user.keyboard('{Enter}')
+      expect(onConfirm).toHaveBeenCalledWith('ST', undefined)
+    })
+
+    it('closes on Escape and returns focus to the trigger', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} />)
+      const trigger = screen.getByRole('button', { name: 'Open modal' })
+
+      await user.click(trigger)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(trigger).toHaveFocus())
+    })
+
+    it('keeps focus inside the dialog while tabbing', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      const dialog = screen.getByRole('dialog')
+      for (let i = 0; i < 6; i++) {
+        await user.tab()
+        expect(dialog).toContainElement(document.activeElement as HTMLElement)
+      }
+    })
+
+    it('ignores Escape while a request is in flight', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} loading />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      await user.keyboard('{Escape}')
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('shows the RSVP error inside the dialog as an alert', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} error="RSVP is closed" />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      expect(screen.getByRole('dialog')).toContainElement(
+        screen.getByRole('alert')
+      )
+      expect(screen.getByRole('alert')).toHaveTextContent('RSVP is closed')
+    })
+
+    it('notes how many goalkeepers are in when GK is chosen', async () => {
+      const user = userEvent.setup()
+      render(
+        <Harness onConfirm={vi.fn()} defaultPosition="GK" goalkeeperCount={2} />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      expect(
+        screen.getByText('2 goalkeepers are already in for this match.')
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: "I'm in · GK" })).toBeEnabled()
+    })
+
+    it('disables confirm until a position is chosen', async () => {
+      const user = userEvent.setup()
+      render(<Harness onConfirm={vi.fn()} defaultPosition={null} />)
+
+      await user.click(screen.getByRole('button', { name: 'Open modal' }))
+      expect(screen.getByRole('button', { name: "I'm in" })).toBeDisabled()
+    })
   })
 })

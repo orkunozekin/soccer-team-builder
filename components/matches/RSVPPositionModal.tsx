@@ -1,8 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
-import { createPortal } from 'react-dom'
 import { PositionSelector } from '@/components/profile/PositionSelector'
 import {
   type SkillAnswersDraft,
@@ -10,7 +8,13 @@ import {
   isSkillQuestionnaireComplete,
 } from '@/components/skill/SkillQuestionnaire'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { isGoalkeeper } from '@/lib/utils/teamGenerator'
 import type { SkillAnswers } from '@/types/skill'
 
 interface RSVPPositionModalProps {
@@ -19,7 +23,7 @@ interface RSVPPositionModalProps {
   defaultPosition: string | null
   /**
    * `skillAnswers` is set when the skill step was shown (always complete).
-   * Resolve `false` to keep the modal open (e.g. the answers failed to save).
+   * Resolve `false` to keep the modal open (e.g. the RSVP failed).
    */
   onConfirm: (
     position: string | null,
@@ -28,6 +32,10 @@ interface RSVPPositionModalProps {
   loading?: boolean
   /** Team occupancy counts when the user is already on a team */
   occupancy?: Record<string, number>
+  /** Confirmed goalkeepers for the whole match (informational only). */
+  goalkeeperCount?: number
+  /** Shown inside the modal, e.g. when the RSVP request failed. */
+  error?: string | null
   /**
    * Skill questionnaire step after position:
    * - `'none'`: no step (already answered, or the feature is off)
@@ -43,6 +51,22 @@ export type SkillStepMode = 'none' | 'checking' | 'required'
 
 type Step = 'position' | 'skill'
 
+/** Confirm label that names the choice, e.g. "I'm in · MID". */
+export function confirmLabel(position: string | null): string {
+  return position ? `I'm in · ${position}` : "I'm in"
+}
+
+function ModalError({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="rounded-md bg-danger-wash/20 p-3 text-sm text-danger"
+    >
+      {message}
+    </div>
+  )
+}
+
 export function RSVPPositionModal({
   open,
   onOpenChange,
@@ -50,18 +74,22 @@ export function RSVPPositionModal({
   onConfirm,
   loading = false,
   occupancy,
+  goalkeeperCount = 0,
+  error = null,
   skillStep = 'none',
   skillError = null,
 }: RSVPPositionModalProps) {
   const [position, setPosition] = useState<string | null>(defaultPosition)
   const [step, setStep] = useState<Step>('position')
   const [skillAnswers, setSkillAnswers] = useState<SkillAnswersDraft>({})
-  const [mounted, setMounted] = useState(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const primaryActionRef = useRef<HTMLButtonElement>(null)
+  // Opened programmatically (no DialogTrigger), so Radix has nowhere to send
+  // focus on close. Remember what had focus and restore it ourselves.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
 
-  useEffect(() => setMounted(true), [])
   useEffect(() => {
-    if (dialogRef.current) dialogRef.current.scrollTop = 0
+    if (contentRef.current) contentRef.current.scrollTop = 0
   }, [step])
   useEffect(() => {
     if (open) {
@@ -77,71 +105,58 @@ export function RSVPPositionModal({
     onOpenChange(false)
   }
 
-  if (!mounted || !open) return null
+  // Keep the modal open while a request is in flight (Escape, overlay, X).
+  const handleOpenChange = (next: boolean) => {
+    if (!next && loading) return
+    onOpenChange(next)
+  }
 
   const onSkillStep = step === 'skill'
   const skillComplete = isSkillQuestionnaireComplete(skillAnswers)
+  const showGkNote = isGoalkeeper(position) && goalkeeperCount > 0
 
-  const modal = (
-    <>
-      <div
-        className="fixed inset-0 z-50 bg-black/60"
-        onClick={() => !loading && onOpenChange(false)}
-        aria-hidden
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rsvp-position-modal-title"
-        className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-full max-w-[min(calc(100vw-2rem),28rem)] -translate-x-1/2 -translate-y-1/2',
-          'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain',
-          'rounded-xl border border-border bg-card p-6 shadow-xl',
-          'duration-200 animate-in fade-in-0 zoom-in-95'
-        )}
-        onClick={e => e.stopPropagation()}
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        ref={contentRef}
+        className="max-h-[calc(100dvh-2rem)] max-w-[min(calc(100vw-2rem),28rem)] overflow-y-auto overscroll-contain rounded-xl shadow-xl"
+        // Land on the primary action: the profile position is preselected,
+        // so Enter (or one tap) confirms.
+        onOpenAutoFocus={e => {
+          e.preventDefault()
+          returnFocusRef.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null
+          primaryActionRef.current?.focus()
+        }}
+        onCloseAutoFocus={e => {
+          const target = returnFocusRef.current
+          if (target?.isConnected) {
+            e.preventDefault()
+            target.focus()
+          }
+        }}
       >
-        <div className="relative">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="absolute right-0 top-0 h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-            onClick={() => !loading && onOpenChange(false)}
-            aria-label="Close"
+        <div className="pr-8">
+          <DialogTitle className="text-foreground">
+            {onSkillStep ? 'Your game' : 'Select your position'}
+          </DialogTitle>
+          <DialogDescription className="mt-1">
+            {onSkillStep
+              ? 'Answer once to RSVP. It helps admins build even teams, and only club admins see your answers.'
+              : 'Choose the position you want to play for this match.'}
+          </DialogDescription>
+        </div>
+        {onSkillStep && skillError && <ModalError message={skillError} />}
+        {onSkillStep ? (
+          <SkillQuestionnaire
+            value={skillAnswers}
+            onChange={setSkillAnswers}
             disabled={loading}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-          <div className="mb-4 pr-8">
-            <h2
-              id="rsvp-position-modal-title"
-              className="font-display text-2xl font-extrabold uppercase leading-none tracking-[0.02em] text-foreground"
-            >
-              {onSkillStep ? 'Your game' : 'Select your position'}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {onSkillStep
-                ? 'Answer once to RSVP. It helps admins build even teams, and only club admins see your answers.'
-                : 'Choose the position you want to play for this match.'}
-            </p>
-          </div>
-          {onSkillStep && skillError && (
-            <div
-              role="alert"
-              className="mb-4 rounded-md bg-danger-wash/20 p-3 text-sm text-danger"
-            >
-              {skillError}
-            </div>
-          )}
-          {onSkillStep ? (
-            <SkillQuestionnaire
-              value={skillAnswers}
-              onChange={setSkillAnswers}
-              disabled={loading}
-            />
-          ) : (
+          />
+        ) : (
+          <div className="space-y-2">
             <PositionSelector
               value={position}
               onValueChange={setPosition}
@@ -152,66 +167,76 @@ export function RSVPPositionModal({
                   : undefined
               }
             />
-          )}
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
-            {onSkillStep ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mr-auto"
-                  onClick={() => setStep('position')}
-                  disabled={loading}
-                >
-                  Back
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() =>
-                    isSkillQuestionnaireComplete(skillAnswers) &&
-                    handleConfirm(skillAnswers)
-                  }
-                  loading={loading}
-                  disabled={!skillComplete}
-                >
-                  Confirm RSVP
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => !loading && onOpenChange(false)}
-                  disabled={loading}
-                >
-                  Cancel
-                </Button>
-                {skillStep !== 'none' ? (
-                  <Button
-                    type="button"
-                    onClick={() => setStep('skill')}
-                    aria-busy={skillStep === 'checking' || undefined}
-                    disabled={loading || skillStep === 'checking'}
-                  >
-                    Next
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    onClick={() => handleConfirm()}
-                    loading={loading}
-                  >
-                    Confirm RSVP
-                  </Button>
-                )}
-              </>
+            {showGkNote && (
+              <p className="text-xs text-muted-foreground">
+                {goalkeeperCount === 1
+                  ? '1 goalkeeper is already in for this match.'
+                  : `${goalkeeperCount} goalkeepers are already in for this match.`}
+              </p>
             )}
           </div>
+        )}
+        {error && <ModalError message={error} />}
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          {onSkillStep ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto"
+                onClick={() => setStep('position')}
+                disabled={loading}
+              >
+                Back
+              </Button>
+              <Button
+                ref={primaryActionRef}
+                type="button"
+                onClick={() =>
+                  isSkillQuestionnaireComplete(skillAnswers) &&
+                  handleConfirm(skillAnswers)
+                }
+                loading={loading}
+                disabled={!skillComplete}
+              >
+                {confirmLabel(position)}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleOpenChange(false)}
+                disabled={loading}
+              >
+                Cancel
+              </Button>
+              {skillStep !== 'none' ? (
+                <Button
+                  ref={primaryActionRef}
+                  type="button"
+                  onClick={() => setStep('skill')}
+                  aria-busy={skillStep === 'checking' || undefined}
+                  disabled={loading || skillStep === 'checking' || !position}
+                >
+                  Next
+                </Button>
+              ) : (
+                <Button
+                  ref={primaryActionRef}
+                  type="button"
+                  onClick={() => handleConfirm()}
+                  loading={loading}
+                  disabled={!position}
+                >
+                  {confirmLabel(position)}
+                </Button>
+              )}
+            </>
+          )}
         </div>
-      </div>
-    </>
+      </DialogContent>
+    </Dialog>
   )
-
-  return createPortal(modal, document.body)
 }

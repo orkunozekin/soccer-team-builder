@@ -87,7 +87,7 @@ export function CheckInButton({
   return (
     <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-4">
       <div className="flex items-center gap-2">
-        <MapPin className="h-4 w-4 text-red-50" />
+        <MapPin className="h-4 w-4 text-primary" aria-hidden />
         <p className="text-sm font-semibold text-foreground">Field check-in</p>
       </div>
 
@@ -105,8 +105,9 @@ export function CheckInButton({
           </p>
           {!hasVenue && (
             <p className="text-xs text-warning">
-              This match has no pinned field coordinates. Ask a host to mark you
-              present.
+              This match has no pinned field location, so you can&apos;t check
+              in from your phone. Find the host at the field: they can mark you
+              present from the roster.
             </p>
           )}
           <Button
@@ -116,12 +117,16 @@ export function CheckInButton({
             disabled={!hasVenue || loading}
             className="h-11 w-full sm:h-9 sm:w-auto"
           >
-            Check in at the field
+            {error ? 'Try again' : 'Check in at the field'}
           </Button>
         </>
       )}
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

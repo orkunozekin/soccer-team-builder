@@ -1,13 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RSVPPositionModal } from '@/components/matches/RSVPPositionModal'
 import { RSVPSuccessCelebration } from '@/components/matches/RSVPSuccessCelebration'
-import { PositionSelector } from '@/components/profile/PositionSelector'
 import { ProfileCompleteModal } from '@/components/profile/ProfileCompleteModal'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -60,12 +58,12 @@ export function RSVPButton({
   const [error, setError] = useState('')
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false)
   const [positionModalOpen, setPositionModalOpen] = useState(false)
-  const [showPositionPickerForGkBlock, setShowPositionPickerForGkBlock] =
-    useState(false)
-  const [positionForRsvp, setPositionForRsvp] = useState<string | null>(null)
+  const [modalError, setModalError] = useState<string | null>(null)
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
   const [showCelebration, setShowCelebration] = useState(false)
   const [justRsvped, setJustRsvped] = useState(false)
+
+  const rsvpButtonRef = useRef<HTMLButtonElement>(null)
 
   const dismissCelebration = useCallback(() => setShowCelebration(false), [])
 
@@ -74,6 +72,16 @@ export function RSVPButton({
   const positionOccupancy = useMemo(
     () => getTeamPositionOccupancy(userTeam, rosterUsers),
     [userTeam, rosterUsers]
+  )
+  const goalkeeperCount = useMemo(
+    () =>
+      matchRSVPs.filter(
+        r =>
+          r.matchId === match.id &&
+          r.status === 'confirmed' &&
+          isGoalkeeper(r.position ?? null)
+      ).length,
+    [matchRSVPs, match.id]
   )
   useEffect(() => {
     if (user && matchRSVPs.length > 0) {
@@ -90,21 +98,25 @@ export function RSVPButton({
     }
   }, [user, match.id, matchRSVPs])
 
-  const submitConfirmRSVP = async (positionOverride?: string | null) => {
-    if (!user || !match.rsvpOpen) return
+  /** Resolves `false` on failure so the position modal stays open. */
+  const submitConfirmRSVP = async (
+    positionOverride?: string | null
+  ): Promise<boolean> => {
+    if (!user || !match.rsvpOpen) return false
     setLoading(true)
     setError('')
-    setShowPositionPickerForGkBlock(false)
+    setModalError(null)
+    let regenerated = false
     try {
-      const { rsvpId, regenerated, position, jerseyNumber } =
-        await confirmRSVPAPI(match.id, positionOverride)
+      const result = await confirmRSVPAPI(match.id, positionOverride)
+      regenerated = result.regenerated
       const newRSVP = {
-        id: rsvpId,
+        id: result.rsvpId,
         matchId: match.id,
         userId: user.uid,
         status: 'confirmed' as const,
-        position: position ?? null,
-        jerseyNumber: jerseyNumber ?? userData?.jerseyNumber ?? null,
+        position: result.position ?? null,
+        jerseyNumber: result.jerseyNumber ?? userData?.jerseyNumber ?? null,
         attended: null,
         checkedInAt: null,
         checkInMethod: null,
@@ -115,26 +127,27 @@ export function RSVPButton({
       setHasRSVPed(true)
       setJustRsvped(true)
       setShowCelebration(true)
-      onRsvpSuccess?.()
-      setPositionForRsvp(null)
+      // Close now so the celebration isn't hidden behind the modal while
+      // teams regenerate.
       setPositionModalOpen(false)
-      if (regenerated && onTeamsRegenerated) {
-        await onTeamsRegenerated()
-      }
-    } catch (err: any) {
-      const message = err.message || 'Failed to update RSVP'
-      setError(message)
+      onRsvpSuccess?.()
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to update RSVP'
+      setModalError(message)
       if (message.includes('RSVP is closed') && onMatchRefetch) {
         await onMatchRefetch()
       }
-      if (message.includes('2 goalkeepers')) {
-        setPositionModalOpen(false)
-        setShowPositionPickerForGkBlock(true)
-        setPositionForRsvp(null)
-      }
+      return false
     } finally {
       setLoading(false)
     }
+    if (regenerated && onTeamsRegenerated) {
+      await onTeamsRegenerated()
+    }
+    return true
   }
 
   const handleRSVP = async () => {
@@ -158,21 +171,21 @@ export function RSVPButton({
         setError('Cannot cancel RSVP after the match has started')
         return
       }
+      setError('')
       setCancelConfirmOpen(true)
       return
     }
 
+    openPositionModal()
+  }
+
+  const openPositionModal = () => {
+    setModalError(null)
     setPositionModalOpen(true)
   }
 
   const handleProfileSaved = () => {
-    setPositionModalOpen(true)
-  }
-
-  const handleRsvpWithPosition = () => {
-    if (positionForRsvp && !isGoalkeeper(positionForRsvp)) {
-      submitConfirmRSVP(positionForRsvp)
-    }
+    openPositionModal()
   }
 
   const handleConfirmCancelRSVP = async () => {
@@ -183,19 +196,24 @@ export function RSVPButton({
     }
     setLoading(true)
     setError('')
+    let teamsUpdated = false
     try {
-      const { teamsUpdated } = await cancelRSVPAPI(rsvp.id)
+      const result = await cancelRSVPAPI(rsvp.id)
+      teamsUpdated = result.teamsUpdated
       removeRSVP(rsvp.id)
       setHasRSVPed(false)
       setJustRsvped(false)
-      setCancelConfirmOpen(false)
-      if (teamsUpdated && onTeamsRegenerated) {
-        await onTeamsRegenerated()
-      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update RSVP')
+      return
     } finally {
       setLoading(false)
+    }
+    // Close only after loading clears, so focus can land on the (enabled)
+    // RSVP button instead of falling back to the page.
+    setCancelConfirmOpen(false)
+    if (teamsUpdated && onTeamsRegenerated) {
+      await onTeamsRegenerated()
     }
   }
 
@@ -216,10 +234,16 @@ export function RSVPButton({
     <div className="space-y-2">
       <RSVPSuccessCelebration
         show={showCelebration}
+        match={match}
         onDone={dismissCelebration}
       />
       <AlertDialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={e => {
+            e.preventDefault()
+            rsvpButtonRef.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel RSVP?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -227,21 +251,23 @@ export function RSVPButton({
               poll is open, but you won&apos;t be guaranteed the same spot.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={loading}>Keep RSVP</AlertDialogCancel>
-            <AlertDialogAction asChild>
-              <Button
-                variant="default"
-                loading={loading}
-                onClick={e => {
-                  e.preventDefault()
-                  handleConfirmCancelRSVP()
-                }}
-                className="bg-red-600 text-white hover:bg-red-700 focus:ring-red-600"
-              >
-                Cancel RSVP
-              </Button>
-            </AlertDialogAction>
+            {/* Not AlertDialogAction: its default-variant classes would
+                override the outlined destructive style. The dialog closes
+                itself once the cancel succeeds. */}
+            <Button
+              variant="destructive"
+              loading={loading}
+              onClick={handleConfirmCancelRSVP}
+            >
+              Cancel RSVP
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -257,66 +283,32 @@ export function RSVPButton({
         defaultPosition={userData?.position ?? null}
         onConfirm={pos => submitConfirmRSVP(pos)}
         loading={loading}
+        error={modalError}
+        goalkeeperCount={goalkeeperCount}
         occupancy={
           Object.keys(positionOccupancy).length > 0
             ? positionOccupancy
             : undefined
         }
       />
-      {showPositionPickerForGkBlock && (
-        <div className="space-y-3 rounded-lg border border-warning-line bg-warning-deep/30 p-3">
-          <p className="text-sm font-medium text-warning-strong">
-            There are already 2 goalkeepers for this match. Choose a different
-            position to RSVP.
-          </p>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[12rem]">
-              <PositionSelector
-                value={positionForRsvp}
-                onValueChange={setPositionForRsvp}
-                disabled={loading}
-                hideLabel
-                occupancy={
-                  Object.keys(positionOccupancy).length > 0
-                    ? positionOccupancy
-                    : undefined
-                }
-              />
-            </div>
-            <Button
-              size="sm"
-              onClick={handleRsvpWithPosition}
-              loading={loading}
-              disabled={!positionForRsvp || isGoalkeeper(positionForRsvp)}
-            >
-              RSVP with this position
-            </Button>
-          </div>
-          {positionForRsvp && isGoalkeeper(positionForRsvp) && (
-            <p className="text-sm text-warning-soft">
-              Please select a non-goalkeeper position.
-            </p>
-          )}
-        </div>
-      )}
-      {!showPositionPickerForGkBlock && (
-        <Button
-          onClick={handleRSVP}
-          disabled={!user}
-          loading={loading}
-          variant={hasRSVPed ? 'outline' : 'default'}
-          size={hasRSVPed ? 'lg' : 'hero'}
-          className={cn(
-            'w-full transition-all duration-300',
-            hasRSVPed && 'h-12 rounded-2xl text-base',
-            justRsvped && 'animate-rsvp-glow'
-          )}
-        >
-          {hasRSVPed ? 'Cancel RSVP' : "I'm in"}
-        </Button>
-      )}
-      {error && !showPositionPickerForGkBlock && (
-        <p className="text-sm text-danger">{error}</p>
+      <Button
+        ref={rsvpButtonRef}
+        onClick={handleRSVP}
+        disabled={!user}
+        variant={hasRSVPed ? 'outline' : 'default'}
+        size={hasRSVPed ? 'lg' : 'hero'}
+        className={cn(
+          'w-full transition-all duration-300',
+          hasRSVPed && 'h-12 rounded-2xl text-base',
+          justRsvped && 'motion-safe:animate-rsvp-glow'
+        )}
+      >
+        {hasRSVPed ? 'Cancel RSVP' : "I'm in"}
+      </Button>
+      {error && !cancelConfirmOpen && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
       )}
     </div>
   )
