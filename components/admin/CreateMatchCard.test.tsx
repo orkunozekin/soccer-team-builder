@@ -10,8 +10,9 @@ const createMatchAPIMock = vi.fn()
 vi.mock('@/lib/api/client', () => ({
   createMatchAPI: (...args: unknown[]) => createMatchAPIMock(...args),
 }))
+const getMatchMock = vi.fn().mockResolvedValue(null)
 vi.mock('@/lib/services/matchService', () => ({
-  getMatch: vi.fn().mockResolvedValue(null),
+  getMatch: (...args: unknown[]) => getMatchMock(...args),
 }))
 vi.mock('@/store/matchStore', () => ({
   useMatchStore: () => ({ addMatch: vi.fn() }),
@@ -97,4 +98,22 @@ test('links to the new match and offers Create another', async () => {
   expect(
     screen.queryByRole('link', { name: 'View match' })
   ).not.toBeInTheDocument()
+})
+
+test('still reports success when reading the new match back fails', async () => {
+  createMatchAPIMock.mockResolvedValueOnce({ success: true, matchId: 'new-2' })
+  getMatchMock.mockRejectedValueOnce(
+    new Error('FirebaseError: [code=unavailable] raw internals')
+  )
+  const user = userEvent.setup()
+  render(
+    <CreateMatchCard clubId="club-1" hrefFor={id => `/c/alpha/matches/${id}`} />
+  )
+
+  await fillAndSubmit(user)
+
+  expect(
+    await screen.findByRole('link', { name: 'View match' })
+  ).toHaveAttribute('href', '/c/alpha/matches/new-2')
+  expect(screen.queryByText(/raw internals/)).not.toBeInTheDocument()
 })

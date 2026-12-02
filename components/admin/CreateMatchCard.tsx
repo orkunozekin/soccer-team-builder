@@ -30,7 +30,8 @@ interface CreateMatchCardProps {
 }
 
 function createErrorMessage(err: unknown): string {
-  // createMatchAPI throws the API's sanitized `error` string.
+  // Only createMatchAPI can throw here: it rethrows the API's sanitized
+  // `error` string.
   return err instanceof Error && err.message && !(err instanceof SyntaxError)
     ? err.message
     : 'Failed to create match'
@@ -106,10 +107,13 @@ export function CreateMatchCard({
         location,
         clubId
       )
-      const newMatch = await getMatch(matchId)
-
-      if (newMatch) {
-        addMatch(newMatch)
+      // The match exists now; a failed read-back only skips the local add
+      // (the list refetches) and must not show a create error.
+      try {
+        const newMatch = await getMatch(matchId)
+        if (newMatch) addMatch(newMatch)
+      } catch {
+        console.error('Failed to read back the new match')
       }
 
       setCreated({ matchId, date: matchDate })

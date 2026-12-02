@@ -255,6 +255,12 @@ export function MatchDetailView({
     }
 
     fetchMatchData()
+    return () => {
+      // A late load or focus refresh for this match must not overwrite the
+      // shared store after the route moves on.
+      fetchGen.current++
+      refetchGen.current++
+    }
   }, [
     matchId,
     userId,
@@ -265,6 +271,14 @@ export function MatchDetailView({
     setMatchRSVPs,
     reloadKey,
   ])
+
+  const leaveUnavailableMatch = useCallback(() => {
+    // Stop any in-flight work for this match before leaving it.
+    fetchGen.current++
+    refetchGen.current++
+    setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
+    router.push(backLink.href)
+  }, [router, backLink.href])
 
   // Also used as the focus refetch, so it keeps the current data on screen
   // and only reports a failure.
@@ -282,7 +296,11 @@ export function MatchDetailView({
         getMatchTeams(matchId),
       ])
       if (gen !== refetchGen.current) return
-      if (matchData) setCurrentMatch(matchData)
+      if (!matchData) {
+        leaveUnavailableMatch()
+        return
+      }
+      setCurrentMatch(matchData)
       setMatchRSVPs(rsvpsData)
       setTeams(teamsData)
       setRosterError(false)
@@ -298,10 +316,14 @@ export function MatchDetailView({
     } catch (e) {
       console.error('refetchMatchRoster failed:', e)
       if (gen !== refetchGen.current) return
+      if (isMatchUnavailableError(e)) {
+        leaveUnavailableMatch()
+        return
+      }
       setRefreshError(true)
       setRefreshing(false)
     }
-  }, [matchId, setCurrentMatch, setMatchRSVPs])
+  }, [matchId, setCurrentMatch, setMatchRSVPs, leaveUnavailableMatch])
 
   useRefetchOnFocus(() => void refetchMatchRoster(), {
     enabled: !loadingMatch && !loadError && !!match,
@@ -445,57 +467,6 @@ export function MatchDetailView({
             )}
           </div>
 
-          {canManageMatch && (
-            // Collapsed on phones so players' content comes first; always
-            // open on desktop. forceMount keeps form state while collapsed.
-            <AccordionPrimitive.Root
-              type="single"
-              collapsible
-              className="order-last min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 lg:self-start"
-            >
-              <AccordionPrimitive.Item
-                value="admin-tools"
-                className="rounded-2xl border border-border lg:rounded-none lg:border-0"
-              >
-                <AccordionPrimitive.Header className="lg:hidden">
-                  <AccordionPrimitive.Trigger className="flex min-h-[56px] w-full items-center justify-between gap-4 px-4 py-3 text-left [&[data-state=open]>svg]:rotate-180">
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-display text-xl font-extrabold uppercase tracking-[0.02em]">
-                        Admin tools
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        Edit the match, RSVP for a player
-                      </span>
-                    </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="h-5 w-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200"
-                    />
-                  </AccordionPrimitive.Trigger>
-                </AccordionPrimitive.Header>
-                <AccordionPrimitive.Content
-                  forceMount
-                  className="space-y-6 px-3 pb-3 data-[state=closed]:hidden lg:!block lg:p-0"
-                >
-                  <EditMatchCard
-                    matchId={matchId}
-                    match={match}
-                    onSaved={refetchAfterRosterChange}
-                    onDeleted={() => {
-                      setFlashNotice('Match deleted.')
-                      router.push(backLink.href)
-                    }}
-                  />
-                  <ImpersonateRSVP
-                    match={match}
-                    matchRSVPs={matchRSVPs}
-                    onDone={refetchAfterRosterChange}
-                  />
-                </AccordionPrimitive.Content>
-              </AccordionPrimitive.Item>
-            </AccordionPrimitive.Root>
-          )}
-
           {hasTeamsPanel && (
             <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
               {showRatePlayers && (
@@ -556,6 +527,58 @@ export function MatchDetailView({
                 }
               />
             </div>
+          )}
+
+          {canManageMatch && (
+            // After the teams in the DOM so phones (and keyboard / screen reader
+            // order) read details, teams, admin tools. Collapsed on phones,
+            // always open on desktop, where the grid places it under details. forceMount keeps form state while collapsed.
+            <AccordionPrimitive.Root
+              type="single"
+              collapsible
+              className="min-w-0 lg:col-start-1 lg:row-start-2 lg:self-start"
+            >
+              <AccordionPrimitive.Item
+                value="admin-tools"
+                className="rounded-2xl border border-border lg:rounded-none lg:border-0"
+              >
+                <AccordionPrimitive.Header className="lg:hidden">
+                  <AccordionPrimitive.Trigger className="flex min-h-[56px] w-full items-center justify-between gap-4 px-4 py-3 text-left [&[data-state=open]>svg]:rotate-180">
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-display text-xl font-extrabold uppercase tracking-[0.02em]">
+                        Admin tools
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        Edit the match, RSVP for a player
+                      </span>
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200"
+                    />
+                  </AccordionPrimitive.Trigger>
+                </AccordionPrimitive.Header>
+                <AccordionPrimitive.Content
+                  forceMount
+                  className="space-y-6 px-3 pb-3 data-[state=closed]:hidden lg:!block lg:p-0"
+                >
+                  <EditMatchCard
+                    matchId={matchId}
+                    match={match}
+                    onSaved={refetchAfterRosterChange}
+                    onDeleted={() => {
+                      setFlashNotice('Match deleted.')
+                      router.push(backLink.href)
+                    }}
+                  />
+                  <ImpersonateRSVP
+                    match={match}
+                    matchRSVPs={matchRSVPs}
+                    onDone={refetchAfterRosterChange}
+                  />
+                </AccordionPrimitive.Content>
+              </AccordionPrimitive.Item>
+            </AccordionPrimitive.Root>
           )}
         </div>
 

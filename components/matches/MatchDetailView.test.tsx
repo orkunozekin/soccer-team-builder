@@ -675,6 +675,68 @@ describe('MatchDetailView', () => {
       nowSpy.mockRestore()
     })
 
+    it('leaves the page when a focus refresh finds the match deleted', async () => {
+      const t0 = Date.now()
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0)
+      getMatchMock.mockResolvedValueOnce(mockMatch())
+      getMatchRSVPsMock.mockResolvedValue([])
+      getMatchTeamsMock.mockResolvedValue([mockTeam()])
+      getUsersByIdsMock.mockResolvedValue([])
+
+      render(<MatchDetailView backLink={backLink} />)
+      await screen.findByText('TeamsDisplayMock:1')
+
+      nowSpy.mockReturnValue(t0 + 60_000)
+      getMatchMock.mockResolvedValueOnce(null)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+
+      await waitFor(() =>
+        expect(routerMock.push).toHaveBeenCalledWith(backLink.href)
+      )
+      expect(window.sessionStorage.getItem('soccerville:flash-notice')).toBe(
+        'That match is no longer available. It may have been deleted.'
+      )
+      window.sessionStorage.clear()
+      nowSpy.mockRestore()
+    })
+
+    it('ignores a focus refresh that resolves after the page unmounts', async () => {
+      const t0 = Date.now()
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0)
+      getMatchMock.mockResolvedValueOnce(mockMatch())
+      getMatchRSVPsMock.mockResolvedValueOnce([])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockResolvedValue([])
+
+      const { unmount } = render(<MatchDetailView backLink={backLink} />)
+      await screen.findByText('TeamsDisplayMock:1')
+
+      let resolveMatch: (value: unknown) => void = () => {}
+      getMatchMock.mockReturnValueOnce(
+        new Promise(resolve => {
+          resolveMatch = resolve
+        })
+      )
+      getMatchRSVPsMock.mockResolvedValueOnce([mockRsvp('user1')])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      nowSpy.mockReturnValue(t0 + 60_000)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      unmount()
+      matchStoreState.setCurrentMatch.mockClear()
+      matchStoreState.setMatchRSVPs.mockClear()
+
+      await act(async () => {
+        resolveMatch(mockMatch())
+      })
+      expect(matchStoreState.setCurrentMatch).not.toHaveBeenCalled()
+      expect(matchStoreState.setMatchRSVPs).not.toHaveBeenCalled()
+      nowSpy.mockRestore()
+    })
+
     it('puts admin tools after the teams in reading order, collapsed on phones', async () => {
       useIsClubAdminMock.mockReturnValue({
         isClubAdmin: true,
@@ -690,6 +752,14 @@ describe('MatchDetailView', () => {
 
       render(<MatchDetailView backLink={backLink} />)
       await screen.findByText('TeamsDisplayMock:1')
+
+      const teamsPanel = screen.getByText('TeamsDisplayMock:1')
+      const adminTools = screen.getByText('EditMatchCardMock')
+      // DOM (and so focus / screen reader) order: teams before admin tools.
+      expect(
+        teamsPanel.compareDocumentPosition(adminTools) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
 
       const toggle = screen.getByRole('button', { name: /Admin tools/ })
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
