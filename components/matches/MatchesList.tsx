@@ -4,6 +4,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { MatchListRow } from '@/components/matches/MatchListRow'
 import { NextMatchHero } from '@/components/matches/NextMatchHero'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { FilterPill, FilterPillGroup } from '@/components/ui/filter-pill'
 import { Pagination } from '@/components/ui/pagination'
 import { useClientPagination } from '@/lib/hooks/useClientPagination'
@@ -37,6 +38,7 @@ export function MatchesList({
   paginationScope,
   includePast = false,
   matchActions,
+  emptyState,
 }: {
   matches: Match[]
   rsvpCounts: Record<string, number>
@@ -51,6 +53,8 @@ export function MatchesList({
    * the Next up hero and on every row, always outside their links.
    */
   matchActions?: (match: Match) => ReactNode
+  /** Shown in place of the Next up hero when nothing is upcoming. */
+  emptyState?: ReactNode
 }) {
   const [filter, setFilter] = useState<PlayerMatchFilter>('upcoming')
   const { next, rows } = useMemo(
@@ -75,9 +79,12 @@ export function MatchesList({
           ) : null}
         </div>
       ) : (
-        <p className="rounded-2xl border border-border bg-card px-5 py-6 text-fog">
-          No upcoming matches yet.
-        </p>
+        (emptyState ?? (
+          <EmptyState
+            title="No games on the board"
+            description="Your club admin posts games here."
+          />
+        ))
       )}
 
       <section aria-labelledby="more-matches-heading" className="space-y-3">

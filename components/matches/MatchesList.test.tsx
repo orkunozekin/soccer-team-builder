@@ -190,7 +190,7 @@ describe('MatchesList', () => {
 
   it('explains when nothing is upcoming', () => {
     renderList([])
-    expect(screen.getByText('No upcoming matches yet.')).toBeInTheDocument()
+    expect(screen.getByText('No games on the board')).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: /^Next up:/ })
     ).not.toBeInTheDocument()

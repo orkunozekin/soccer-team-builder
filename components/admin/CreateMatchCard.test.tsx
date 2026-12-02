@@ -6,8 +6,13 @@ import { CreateMatchCard } from '@/components/admin/CreateMatchCard'
 vi.mock('@/lib/hooks/useAuth', () => ({
   useAuth: () => ({ userData: { activeClubId: 'club-1' } }),
 }))
-vi.mock('@/lib/api/client', () => ({ createMatchAPI: vi.fn() }))
-vi.mock('@/lib/services/matchService', () => ({ getMatch: vi.fn() }))
+const createMatchAPIMock = vi.fn()
+vi.mock('@/lib/api/client', () => ({
+  createMatchAPI: (...args: unknown[]) => createMatchAPIMock(...args),
+}))
+vi.mock('@/lib/services/matchService', () => ({
+  getMatch: vi.fn().mockResolvedValue(null),
+}))
 vi.mock('@/store/matchStore', () => ({
   useMatchStore: () => ({ addMatch: vi.fn() }),
 }))
@@ -43,4 +48,53 @@ test('allows picking today in the evening when UTC is already tomorrow', async (
   expect(
     screen.getByRole('button', { name: /november 16th, 2026/i })
   ).toBeDisabled()
+})
+
+async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Add match' }))
+  await user.click(screen.getByRole('button', { name: 'Date' }))
+  await user.click(screen.getByRole('button', { name: /november 20th, 2026/i }))
+  await user.click(screen.getByRole('button', { name: 'Create Match' }))
+}
+
+test('shows the server message when the create fails', async () => {
+  createMatchAPIMock.mockRejectedValueOnce(
+    new Error('You can only create matches for your club')
+  )
+  const user = userEvent.setup()
+  render(<CreateMatchCard clubId="club-1" />)
+
+  await fillAndSubmit(user)
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'You can only create matches for your club'
+  )
+})
+
+test('links to the new match and offers Create another', async () => {
+  createMatchAPIMock.mockResolvedValueOnce({ success: true, matchId: 'new-1' })
+  const onMatchCreated = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <CreateMatchCard
+      clubId="club-1"
+      onMatchCreated={onMatchCreated}
+      hrefFor={id => `/c/alpha/matches/${id}`}
+    />
+  )
+
+  await fillAndSubmit(user)
+
+  expect(
+    await screen.findByRole('link', { name: 'View match' })
+  ).toHaveAttribute('href', '/c/alpha/matches/new-1')
+  expect(onMatchCreated).toHaveBeenCalledTimes(1)
+
+  await user.click(screen.getByRole('button', { name: 'Create another' }))
+  expect(
+    screen.getByRole('button', { name: 'Create Match' })
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'View match' })
+  ).not.toBeInTheDocument()
 })

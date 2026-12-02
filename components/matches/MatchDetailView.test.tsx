@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { MatchDetailView } from './MatchDetailView'
@@ -562,6 +562,129 @@ describe('MatchDetailView', () => {
         screen.queryByRole('button', { name: /^Rate players/ })
       ).not.toBeInTheDocument()
       expect(getClubSkillRankingMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('load failures and freshness', () => {
+    it('shows a retryable error card when the match fails to load', async () => {
+      getMatchMock.mockRejectedValueOnce(new Error('offline'))
+
+      render(<MatchDetailView backLink={backLink} />)
+
+      expect(
+        await screen.findByRole('heading', { name: "Couldn't load this match" })
+      ).toBeInTheDocument()
+      expect(routerMock.push).not.toHaveBeenCalled()
+
+      getMatchMock.mockResolvedValueOnce(mockMatch())
+      getMatchRSVPsMock.mockResolvedValueOnce([])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockResolvedValueOnce([])
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByText('TeamsDisplayMock:1')).toBeInTheDocument()
+      expect(screen.getByText('Updated just now')).toBeInTheDocument()
+    })
+
+    it('redirects a missing match to the list with a message', async () => {
+      getMatchMock.mockResolvedValueOnce(null)
+
+      render(<MatchDetailView backLink={backLink} />)
+
+      await waitFor(() =>
+        expect(routerMock.push).toHaveBeenCalledWith(backLink.href)
+      )
+      expect(window.sessionStorage.getItem('soccerville:flash-notice')).toBe(
+        'That match is no longer available. It may have been deleted.'
+      )
+      window.sessionStorage.clear()
+    })
+
+    it('says when teams and RSVPs fail instead of showing an empty pitch', async () => {
+      getMatchMock.mockResolvedValue(mockMatch())
+      getMatchTeamsMock.mockRejectedValueOnce(new Error('offline'))
+      getMatchRSVPsMock.mockResolvedValue([])
+
+      render(<MatchDetailView backLink={backLink} />)
+
+      expect(
+        await screen.findByText(/Couldn't load the teams and RSVPs/)
+      ).toBeInTheDocument()
+
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockResolvedValueOnce([])
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByText('TeamsDisplayMock:1')).toBeInTheDocument()
+      expect(
+        screen.queryByText(/Couldn't load the teams and RSVPs/)
+      ).not.toBeInTheDocument()
+    })
+
+    it('refetches when the tab regains focus and keeps data if that fails', async () => {
+      const t0 = Date.now()
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0)
+      getMatchMock.mockResolvedValue(mockMatch())
+      getMatchRSVPsMock.mockResolvedValueOnce([])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockResolvedValue([])
+
+      render(<MatchDetailView backLink={backLink} />)
+      await screen.findByText('TeamsDisplayMock:1')
+
+      // Within the throttle window: no refetch.
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(getMatchTeamsMock).toHaveBeenCalledTimes(1)
+
+      nowSpy.mockReturnValue(t0 + 60_000)
+      getMatchRSVPsMock.mockResolvedValueOnce([mockRsvp('user1')])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(await screen.findByText('MatchDetailsMock:1')).toBeInTheDocument()
+      expect(getMatchTeamsMock).toHaveBeenCalledTimes(2)
+
+      nowSpy.mockReturnValue(t0 + 120_000)
+      getMatchRSVPsMock.mockRejectedValueOnce(new Error('offline'))
+      getMatchTeamsMock.mockResolvedValueOnce([])
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      expect(await screen.findByText(/Couldn't refresh/)).toBeInTheDocument()
+      expect(screen.getByText('MatchDetailsMock:1')).toBeInTheDocument()
+      expect(screen.getByText('TeamsDisplayMock:1')).toBeInTheDocument()
+      nowSpy.mockRestore()
+    })
+
+    it('puts admin tools after the teams in reading order, collapsed on phones', async () => {
+      useIsClubAdminMock.mockReturnValue({
+        isClubAdmin: true,
+        isSuperUser: false,
+        loading: false,
+        error: null,
+        refresh: refreshClubMembershipsMock,
+      })
+      getMatchMock.mockResolvedValueOnce(mockMatch())
+      getMatchRSVPsMock.mockResolvedValueOnce([])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockResolvedValueOnce([])
+
+      render(<MatchDetailView backLink={backLink} />)
+      await screen.findByText('TeamsDisplayMock:1')
+
+      const toggle = screen.getByRole('button', { name: /Admin tools/ })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      const edit = screen.getByText('EditMatchCardMock')
+      // Mounted while collapsed (desktop CSS shows it), hidden on phones.
+      expect(edit.closest('[data-state]')).toHaveAttribute(
+        'data-state',
+        'closed'
+      )
+      await userEvent.click(toggle)
+      expect(toggle).toHaveAttribute('aria-expanded', 'true')
     })
   })
 })

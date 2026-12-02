@@ -59,6 +59,7 @@ export function TimePicker({
   placeholder = 'Select time',
 }: TimePickerProps) {
   const options = React.useMemo(() => buildTimeOptions(step), [step])
+  const contentRef = React.useRef<HTMLDivElement>(null)
   const normalized = normalizeTimeValue(value)
 
   const optionsWithValue = React.useMemo(() => {
@@ -80,6 +81,16 @@ export function TimePicker({
       value={normalized || undefined}
       onValueChange={onChange}
       disabled={disabled}
+      onOpenChange={open => {
+        if (!open) return
+        // The list starts at 12:00 AM in a short box; bring the chosen time
+        // into view once the popper has laid out.
+        requestAnimationFrame(() => {
+          contentRef.current
+            ?.querySelector('[data-state="checked"]')
+            ?.scrollIntoView({ block: 'center' })
+        })
+      }}
     >
       <SelectTrigger
         id={id}
@@ -90,7 +101,7 @@ export function TimePicker({
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent className="max-h-60">
+      <SelectContent ref={contentRef} className="max-h-60">
         {optionsWithValue.map(opt => (
           <SelectItem key={opt.value} value={opt.value}>
             {opt.label}

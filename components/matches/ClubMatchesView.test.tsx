@@ -1,4 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClubMatchesView } from './ClubMatchesView'
@@ -88,8 +95,47 @@ vi.mock('@/lib/hooks/useMyMatchRsvps', () => ({
 }))
 
 vi.mock('@/components/admin/CreateMatchCard', () => ({
-  CreateMatchCard: () => <div>CreateMatchCardMock</div>,
+  CreateMatchCard: ({
+    onMatchCreated,
+    expanded,
+  }: {
+    onMatchCreated?: () => void
+    expanded?: boolean
+  }) => (
+    <div>
+      CreateMatchCardMock
+      <span>createExpanded:{String(!!expanded)}</span>
+      <button type="button" onClick={() => onMatchCreated?.()}>
+        CreateMock
+      </button>
+    </div>
+  ),
 }))
+
+function clubAdminOf(clubId: string, slug: string) {
+  return {
+    memberships: [
+      {
+        id: 'mem-admin',
+        clubId,
+        userId: 'user1',
+        role: 'club_admin',
+        status: 'active',
+        joinedAt: new Date(),
+        updatedAt: new Date(),
+        club: {
+          id: clubId,
+          name: 'Club',
+          slug,
+          settings: { allowPlayerInvites: false },
+        },
+      },
+    ],
+    loading: false,
+    error: null,
+    refresh: vi.fn(),
+  }
+}
 
 function mockMatch(id: string, hoursFromNow = 24) {
   const date = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000)
@@ -165,10 +211,10 @@ describe('ClubMatchesView', () => {
     expect(
       await screen.findByText('Row:m1:/c/alpha/matches/m1')
     ).toBeInTheDocument()
-    expect(screen.queryByText('No Matches')).not.toBeInTheDocument()
+    expect(screen.queryByText('No games on the board')).not.toBeInTheDocument()
   })
 
-  it('does not show No Matches while a fetch is still in flight', async () => {
+  it('does not show the empty state while a fetch is still in flight', async () => {
     let resolveMatches: (value: unknown) => void = () => {}
     listMatchesForViewerMock.mockReturnValueOnce(
       new Promise(resolve => {
@@ -178,7 +224,7 @@ describe('ClubMatchesView', () => {
 
     renderView()
 
-    expect(screen.queryByText('No Matches')).not.toBeInTheDocument()
+    expect(screen.queryByText('No games on the board')).not.toBeInTheDocument()
     expect(screen.queryByText(/Row:m1/)).not.toBeInTheDocument()
 
     resolveMatches([mockMatch('m1')])
@@ -217,7 +263,7 @@ describe('ClubMatchesView', () => {
     rejectFirst(new Error('stale failure'))
     await Promise.resolve()
 
-    expect(screen.queryByText('No Matches')).not.toBeInTheDocument()
+    expect(screen.queryByText('No games on the board')).not.toBeInTheDocument()
 
     resolveSecond([mockMatch('m2')])
     expect(
@@ -231,9 +277,9 @@ describe('ClubMatchesView', () => {
     renderView()
 
     expect(
-      await screen.findByText('Could not load matches')
+      await screen.findByText("Couldn't load the fixtures")
     ).toBeInTheDocument()
-    expect(screen.queryByText('No Matches')).not.toBeInTheDocument()
+    expect(screen.queryByText('No games on the board')).not.toBeInTheDocument()
 
     listMatchesForViewerMock.mockResolvedValueOnce([mockMatch('m3')])
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -252,7 +298,9 @@ describe('ClubMatchesView', () => {
     expect(
       await screen.findByText('Row:m-ok:/c/alpha/matches/m-ok')
     ).toBeInTheDocument()
-    expect(screen.queryByText('Could not load matches')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("Couldn't load the fixtures")
+    ).not.toBeInTheDocument()
   })
 
   it('filters matches to the club from the URL', async () => {
@@ -290,11 +338,11 @@ describe('ClubMatchesView', () => {
 
     render(<ClubMatchesView clubId={null} clubSlug={null} />)
 
-    expect(await screen.findByText('No Matches')).toBeInTheDocument()
+    expect(await screen.findByText('No games on the board')).toBeInTheDocument()
     expect(screen.queryByText('CreateMatchCardMock')).not.toBeInTheDocument()
 
     expect(
-      screen.getByText('Check back soon for upcoming matches!')
+      screen.getByText('Your club admin posts games here.')
     ).toBeInTheDocument()
     expect(
       screen.queryByText('Create a match using the form above.')
@@ -343,7 +391,7 @@ describe('ClubMatchesView', () => {
 
     renderView('club-a', 'alpha')
 
-    expect(await screen.findByText('No Matches')).toBeInTheDocument()
+    expect(await screen.findByText('No games on the board')).toBeInTheDocument()
     expect(screen.queryByText('CreateMatchCardMock')).not.toBeInTheDocument()
   })
 
@@ -535,5 +583,91 @@ describe('ClubMatchesView', () => {
       await screen.findByText('Row:m-denorm:/c/alpha/matches/m-denorm')
     ).toBeInTheDocument()
     expect(getMatchRsvpCountMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the rows on screen while refreshing after a create', async () => {
+    useClubMembershipsMock.mockReturnValue(clubAdminOf('club-a', 'alpha'))
+    listMatchesForViewerMock.mockResolvedValueOnce([mockMatch('m1')])
+    let resolveRefresh: (value: unknown[]) => void = () => {}
+    listMatchesForViewerMock.mockReturnValueOnce(
+      new Promise(resolve => {
+        resolveRefresh = resolve
+      })
+    )
+
+    renderView()
+    await screen.findByText('Row:m1:/c/alpha/matches/m1')
+    fireEvent.click(screen.getByRole('button', { name: 'CreateMock' }))
+
+    expect(screen.getByText('Row:m1:/c/alpha/matches/m1')).toBeInTheDocument()
+    expect(
+      screen.getByText('Row:m1:/c/alpha/matches/m1').closest('[aria-busy]')
+    ).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      resolveRefresh([mockMatch('m1'), mockMatch('m2', 48)])
+    })
+    expect(
+      await screen.findByText('Row:m2:/c/alpha/matches/m2')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Row:m2:/c/alpha/matches/m2').closest('[aria-busy]')
+    ).toHaveAttribute('aria-busy', 'false')
+  })
+
+  it('keeps the rows and offers a retry when the refresh after a create fails', async () => {
+    useClubMembershipsMock.mockReturnValue(clubAdminOf('club-a', 'alpha'))
+    listMatchesForViewerMock
+      .mockResolvedValueOnce([mockMatch('m1')])
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([mockMatch('m1'), mockMatch('m2', 48)])
+
+    renderView()
+    await screen.findByText('Row:m1:/c/alpha/matches/m1')
+    fireEvent.click(screen.getByRole('button', { name: 'CreateMock' }))
+
+    const alert = await screen.findByText(/Couldn't refresh the fixtures/)
+    expect(screen.getByText('Row:m1:/c/alpha/matches/m1')).toBeInTheDocument()
+
+    fireEvent.click(
+      within(alert.closest('[role="alert"]') as HTMLElement).getByRole(
+        'button',
+        { name: 'Try again' }
+      )
+    )
+    expect(
+      await screen.findByText('Row:m2:/c/alpha/matches/m2')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Couldn't refresh the fixtures/)
+    ).not.toBeInTheDocument()
+  })
+
+  it('gives admins a Post a game action that opens the create form', async () => {
+    useClubMembershipsMock.mockReturnValue(clubAdminOf('club-a', 'alpha'))
+    listMatchesForViewerMock.mockResolvedValueOnce([])
+
+    renderView()
+    expect(await screen.findByText('No games on the board')).toBeInTheDocument()
+    expect(screen.getByText('createExpanded:false')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post a game' }))
+    expect(screen.getByText('createExpanded:true')).toBeInTheDocument()
+  })
+
+  it('shows the message left by a match page redirect once', async () => {
+    window.sessionStorage.setItem(
+      'soccerville:flash-notice',
+      'That match is no longer available. It may have been deleted.'
+    )
+    listMatchesForViewerMock.mockResolvedValueOnce([mockMatch('m1')])
+
+    renderView()
+    expect(
+      await screen.findByText(
+        'That match is no longer available. It may have been deleted.'
+      )
+    ).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('soccerville:flash-notice')).toBeNull()
   })
 })

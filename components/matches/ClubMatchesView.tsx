@@ -7,25 +7,21 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { PageLoadingSkeleton } from '@/components/LoadingSkeleton'
 import { MatchesList } from '@/components/matches/MatchesList'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 import { useAdmin } from '@/lib/hooks/useAdmin'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useClubMemberships } from '@/lib/hooks/useClubMemberships'
 import { useMyMatchRsvps } from '@/lib/hooks/useMyMatchRsvps'
 import { listMatchesForViewer } from '@/lib/services/matchService'
 import { getMatchRsvpCount } from '@/lib/services/rsvpService'
+import { cn } from '@/lib/utils'
 import {
   canCreateClubMatches,
   canManageMatchClub,
   filterMatchesForClubScope,
 } from '@/lib/utils/clubMatches'
 import { clubMatchPath } from '@/lib/utils/clubPaths'
+import { consumeFlashNotice } from '@/lib/utils/flashNotice'
 import { isMatchPast } from '@/lib/utils/rsvpScheduler'
 import { useMatchStore } from '@/store/matchStore'
 import type { Match } from '@/types/match'
@@ -62,8 +58,18 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
   const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading'
   )
+  // A refresh after create/delete keeps the rows on screen.
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const createCardRef = useRef<HTMLDivElement>(null)
   const fetchGen = useRef(0)
   const countsGen = useRef(0)
+
+  useEffect(() => {
+    setNotice(consumeFlashNotice())
+  }, [])
 
   const canCreateMatch =
     Boolean(clubId) &&
@@ -100,13 +106,18 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
     setRsvpCounts(prev => ({ ...prev, ...next }))
   }
 
-  const loadMatchesAndCounts = async (gen: number) => {
+  const loadMatchesAndCounts = async (
+    gen: number,
+    { keepRowsOnError = false } = {}
+  ) => {
     try {
       const allMatches = await listMatchesForViewer({
         clubId,
         isSuperUser: !!isSuperUser,
       })
       if (gen !== fetchGen.current) return
+      setRefreshing(false)
+      setRefreshError(false)
       const scoped = filterMatchesForClubScope({
         matches: allMatches,
         memberships,
@@ -144,6 +155,12 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
     } catch (error) {
       console.error('Error fetching matches:', error)
       if (gen !== fetchGen.current) return
+      setRefreshing(false)
+      if (keepRowsOnError) {
+        // The create/delete itself succeeded; only the refresh failed.
+        setRefreshError(true)
+        return
+      }
       setMatches([])
       setRsvpCounts({})
       setListStatus('error')
@@ -155,6 +172,8 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
 
     const gen = ++fetchGen.current
     setListStatus('loading')
+    setRefreshing(false)
+    setRefreshError(false)
     setMatches([])
     setRsvpCounts({})
 
@@ -178,10 +197,27 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
 
   const refetchMatchesAndCounts = async () => {
     const gen = ++fetchGen.current
+    if (listStatus === 'ready') {
+      setRefreshing(true)
+      setRefreshError(false)
+      await loadMatchesAndCounts(gen, { keepRowsOnError: true })
+      return
+    }
     setListStatus('loading')
     setMatches([])
     setRsvpCounts({})
     await loadMatchesAndCounts(gen)
+  }
+
+  const openCreateForm = () => {
+    setCreateOpen(true)
+    const reduceMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+    createCardRef.current?.scrollIntoView?.({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
   }
 
   const manageFlags = useMemo(() => {
@@ -196,6 +232,24 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
     return flags
   }, [matches, memberships, isSuperUser])
 
+  const emptyState = (
+    <EmptyState
+      title="No games on the board"
+      description={
+        canCreateMatch
+          ? 'Post a game and your players can RSVP here.'
+          : 'Your club admin posts games here.'
+      }
+      action={
+        canCreateMatch ? (
+          <Button type="button" onClick={openCreateForm}>
+            Post a game
+          </Button>
+        ) : null
+      }
+    />
+  )
+
   if (authLoading || membershipsLoading || listStatus === 'loading') {
     return <PageLoadingSkeleton variant="container" />
   }
@@ -207,22 +261,19 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
   if (listStatus === 'error') {
     return (
       <div className="container mx-auto max-w-5xl px-4 py-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Could not load matches</CardTitle>
-            <CardDescription>
-              Something went wrong while fetching upcoming matches.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <EmptyState
+          role="alert"
+          title="Couldn't load the fixtures"
+          description="Check your connection and try again."
+          action={
             <Button
               type="button"
               onClick={() => void refetchMatchesAndCounts()}
             >
               Try again
             </Button>
-          </CardContent>
-        </Card>
+          }
+        />
       </div>
     )
   }
@@ -230,7 +281,7 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
   return (
     <div className="container mx-auto max-w-5xl px-4 py-8 sm:py-10">
       <PageHeader
-        className="animate-slide-up-fade"
+        className="motion-safe:animate-slide-up-fade"
         eyebrow={clubId ? undefined : 'Super user'}
         title={clubId ? 'Matches' : 'All matches'}
         description={
@@ -240,52 +291,87 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
         }
       />
 
+      {notice && (
+        <div
+          role="status"
+          className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-border px-3 py-2.5 text-sm text-muted-foreground"
+        >
+          <span className="min-w-[12rem] flex-1">{notice}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       {canCreateMatch && (
-        <div className="mb-6">
+        <div ref={createCardRef} className="mb-6 scroll-mt-20">
           <CreateMatchCard
             clubId={clubId}
             onMatchCreated={refetchMatchesAndCounts}
+            hrefFor={matchHref}
+            expanded={createOpen}
+            onExpandedChange={setCreateOpen}
           />
         </div>
       )}
 
-      {matches.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No Matches</CardTitle>
-            <CardDescription>
-              No matches have been created yet. Check back soon!
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {canCreateMatch
-                ? 'Create a match using the form above.'
-                : 'Check back soon for upcoming matches!'}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <MatchesList
-          matches={matches}
-          rsvpCounts={rsvpCounts}
-          hrefFor={matchHref}
-          myRsvps={myRsvps}
-          onRetryMyRsvps={() => void myRsvps.retry()}
-          paginationScope={JSON.stringify([clubId, userId])}
-          includePast={showAdminList}
-          matchActions={match =>
-            // Page-level admin lists can include unstamped matches a club
-            // admin cannot delete; only offer Delete where they can.
-            showAdminList && manageFlags[match.id] ? (
-              <DeleteMatchButton
-                match={match}
-                onDeleted={refetchMatchesAndCounts}
-              />
-            ) : null
-          }
-        />
+      {refreshError && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-border px-3 py-2.5 text-sm text-muted-foreground"
+        >
+          <span className="min-w-[12rem] flex-1">
+            Couldn&apos;t refresh the fixtures. Check your connection and try
+            again.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetchMatchesAndCounts()}
+          >
+            Try again
+          </Button>
+        </div>
       )}
+
+      <div
+        aria-busy={refreshing}
+        className={cn(
+          'motion-safe:transition-opacity',
+          refreshing && 'pointer-events-none opacity-60'
+        )}
+      >
+        {matches.length === 0 ? (
+          emptyState
+        ) : (
+          <MatchesList
+            matches={matches}
+            rsvpCounts={rsvpCounts}
+            hrefFor={matchHref}
+            myRsvps={myRsvps}
+            onRetryMyRsvps={() => void myRsvps.retry()}
+            paginationScope={JSON.stringify([clubId, userId])}
+            includePast={showAdminList}
+            emptyState={emptyState}
+            matchActions={match =>
+              // Page-level admin lists can include unstamped matches a club
+              // admin cannot delete; only offer Delete where they can.
+              showAdminList && manageFlags[match.id] ? (
+                <DeleteMatchButton
+                  match={match}
+                  onDeleted={refetchMatchesAndCounts}
+                />
+              ) : null
+            }
+          />
+        )}
+      </div>
     </div>
   )
 }
