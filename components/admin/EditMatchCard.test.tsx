@@ -115,4 +115,29 @@ describe('EditMatchCard', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('keeps a draft when a refresh hands over an unchanged match', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <EditMatchCard matchId="match1" match={match} />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Manage match' }))
+    await user.type(screen.getByLabelText('Location name'), ' updated')
+
+    rerender(
+      <EditMatchCard
+        matchId="match1"
+        match={{ ...match, location: { ...match.location! } }}
+      />
+    )
+    expect(screen.getByLabelText('Location name')).toHaveValue(
+      'Test field updated'
+    )
+
+    rerender(
+      <EditMatchCard matchId="match1" match={{ ...match, time: '20:00' }} />
+    )
+    expect(screen.getByLabelText('Location name')).toHaveValue('Test field')
+  })
 })

@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as AccordionPrimitive from '@radix-ui/react-accordion'
+import { ChevronDown } from 'lucide-react'
 import { useParams, useRouter } from 'next/navigation'
 import { EditMatchCard } from '@/components/admin/EditMatchCard'
 import { ImpersonateRSVP } from '@/components/admin/ImpersonateRSVP'
@@ -17,16 +19,24 @@ import { SkillStrengthCard } from '@/components/skill/SkillStrengthCard'
 import { TeamsDisplay } from '@/components/teams/TeamsDisplay'
 import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { useFeatureFlag } from '@/lib/flags/useFeatureFlag'
 import { useIsClubAdmin } from '@/lib/hooks/useClubMemberships'
 import { useAuth } from '@/lib/hooks/useAuth'
+import {
+  formatUpdatedLabel,
+  useNow,
+  useRefetchOnFocus,
+} from '@/lib/hooks/useRefetchOnFocus'
 import { getMatch } from '@/lib/services/matchService'
 import { getMatchRSVPs } from '@/lib/services/rsvpService'
 import { getMatchTeams } from '@/lib/services/teamService'
 import { getUsersByIds } from '@/lib/services/userService'
 import { useClubSkillRatings } from '@/lib/skill/useClubSkillRatings'
+import { cn } from '@/lib/utils'
 import { hasCheckInWindowStarted } from '@/lib/utils/checkIn'
 import { clubRosterPath } from '@/lib/utils/clubPaths'
+import { setFlashNotice } from '@/lib/utils/flashNotice'
 import { isMatchReadOnly } from '@/lib/utils/matchAccess'
 import {
   buildRosterPlaceholders,
@@ -58,6 +68,21 @@ function paramToString(
   return undefined
 }
 
+const MATCH_UNAVAILABLE_NOTICE =
+  'That match is no longer available. It may have been deleted.'
+
+/**
+ * Firestore rules deny reads of missing or other-club matches, so a
+ * permission error means "not available", not a network failure to retry.
+ */
+function isMatchUnavailableError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? (err as { code: unknown }).code
+      : null
+  return code === 'permission-denied' || code === 'not-found'
+}
+
 /**
  * Shared match detail UI used by both /matches/[matchId] and /admin/matches/[matchId].
  * Caller must ensure user is authenticated (and admin for admin route).
@@ -87,6 +112,15 @@ export function MatchDetailView({
     : null
   const userProfilePosition = userData?.position ?? null
   const [loadingMatch, setLoadingMatch] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  // Match loaded but its teams / RSVPs did not: the pitch would be empty.
+  const [rosterError, setRosterError] = useState(false)
+  // A background or post-mutation refresh failed; the last data stays shown.
+  const [refreshError, setRefreshError] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const now = useNow()
   const [teams, setTeams] = useState<Team[]>([])
   const [rosterUsers, setRosterUsers] = useState<User[]>([])
   // Last skill rebalance result, keyed by match; in memory only, admins only.
@@ -96,6 +130,9 @@ export function MatchDetailView({
   } | null>(null)
   const fetchGen = useRef(0)
   const refetchGen = useRef(0)
+  // Bumped whenever a load or refresh replaces the roster, so a slower
+  // profile read from either path can't overwrite a newer roster.
+  const rosterGen = useRef(0)
   const usersWithMatchPosition = useMemo(() => {
     const rsvpByUserId = new Map(matchRSVPs.map(r => [r.userId, r]))
     return rosterUsers.map(u => {
@@ -152,6 +189,10 @@ export function MatchDetailView({
     // Cancel in-flight manual refetches when the route/auth load restarts.
     refetchGen.current += 1
     setLoadingMatch(true)
+    setLoadError(false)
+    setRosterError(false)
+    setRefreshError(false)
+    setRefreshing(false)
     setTeams([])
     setRosterUsers([])
     // Clear RSVPs only while the full-page skeleton is showing so we never
@@ -162,16 +203,12 @@ export function MatchDetailView({
       try {
         const nextMatch = await getMatch(matchId)
         if (gen !== fetchGen.current) return
-        if (!nextMatch) {
-          router.push(backLink.href)
-          return
-        }
-
         const matchClub =
-          typeof nextMatch.clubId === 'string' ? nextMatch.clubId.trim() : ''
+          typeof nextMatch?.clubId === 'string' ? nextMatch.clubId.trim() : ''
         const expected =
           typeof expectedClubId === 'string' ? expectedClubId.trim() : ''
-        if (expected && matchClub && matchClub !== expected) {
+        if (!nextMatch || (expected && matchClub && matchClub !== expected)) {
+          setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
           router.push(backLink.href)
           return
         }
@@ -192,20 +229,29 @@ export function MatchDetailView({
           // or a later refetch cancels hydration mid-flight.
           const placeholders = buildRosterPlaceholders(participantIds, rsvps)
           setRosterUsers(placeholders)
+          const rosterVersion = ++rosterGen.current
+          setLastUpdatedAt(Date.now())
           setLoadingMatch(false)
 
           const profiles = await getUsersByIds(participantIds)
-          if (gen !== fetchGen.current) return
+          if (gen !== fetchGen.current || rosterVersion !== rosterGen.current)
+            return
           setRosterUsers(mergeRosterProfiles(placeholders, profiles))
         } catch {
           if (gen !== fetchGen.current) return
           console.error('Failed to load teams or players')
+          setRosterError(true)
           setLoadingMatch(false)
         }
-      } catch {
+      } catch (err) {
         if (gen !== fetchGen.current) return
+        if (isMatchUnavailableError(err)) {
+          setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
+          router.push(backLink.href)
+          return
+        }
         console.error('Failed to load match')
-        router.push(backLink.href)
+        setLoadError(true)
       } finally {
         if (gen === fetchGen.current) {
           setLoadingMatch(false)
@@ -214,6 +260,12 @@ export function MatchDetailView({
     }
 
     fetchMatchData()
+    return () => {
+      // A late load or focus refresh for this match must not overwrite the
+      // shared store after the route moves on.
+      fetchGen.current++
+      refetchGen.current++
+    }
   }, [
     matchId,
     userId,
@@ -222,14 +274,26 @@ export function MatchDetailView({
     expectedClubId,
     setCurrentMatch,
     setMatchRSVPs,
+    reloadKey,
   ])
 
-  const refetchMatchRoster = async () => {
+  const leaveUnavailableMatch = useCallback(() => {
+    // Stop any in-flight work for this match before leaving it.
+    fetchGen.current++
+    refetchGen.current++
+    setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
+    router.push(backLink.href)
+  }, [router, backLink.href])
+
+  // Also used as the focus refetch, so it keeps the current data on screen
+  // and only reports a failure.
+  const refetchMatchRoster = useCallback(async () => {
     if (!matchId) return
     // Do not bump fetchGen here — that cancelled in-flight profile hydration
     // and left the pitch with an empty users array after teams had already
     // been shown.
     const gen = ++refetchGen.current
+    setRefreshing(true)
     try {
       const [matchData, rsvpsData, teamsData] = await Promise.all([
         getMatch(matchId),
@@ -237,25 +301,66 @@ export function MatchDetailView({
         getMatchTeams(matchId),
       ])
       if (gen !== refetchGen.current) return
-      if (matchData) setCurrentMatch(matchData)
+      if (!matchData) {
+        leaveUnavailableMatch()
+        return
+      }
+      setCurrentMatch(matchData)
       setMatchRSVPs(rsvpsData)
       setTeams(teamsData)
+      setRosterError(false)
+      setRefreshError(false)
+      setLastUpdatedAt(Date.now())
+      setRefreshing(false)
       const participantIds = collectMatchParticipantIds(teamsData, rsvpsData)
       const placeholders = buildRosterPlaceholders(participantIds, rsvpsData)
       setRosterUsers(placeholders)
+      const rosterVersion = ++rosterGen.current
       const usersData = await getUsersByIds(participantIds)
-      if (gen !== refetchGen.current) return
+      if (gen !== refetchGen.current || rosterVersion !== rosterGen.current)
+        return
       setRosterUsers(mergeRosterProfiles(placeholders, usersData))
     } catch (e) {
       console.error('refetchMatchRoster failed:', e)
+      if (gen !== refetchGen.current) return
+      if (isMatchUnavailableError(e)) {
+        leaveUnavailableMatch()
+        return
+      }
+      setRefreshError(true)
+      setRefreshing(false)
     }
-  }
+  }, [matchId, setCurrentMatch, setMatchRSVPs, leaveUnavailableMatch])
+
+  useRefetchOnFocus(() => void refetchMatchRoster(), {
+    enabled: !loadingMatch && !loadError && !!match,
+    lastUpdatedAt,
+  })
 
   // Any roster change other than the skill rebalance itself makes the strength
   // summary stale, so drop it before refetching.
   const refetchAfterRosterChange = async () => {
     setSkillSummary(null)
     await refetchMatchRoster()
+  }
+
+  if (loadError && !loadingMatch) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 pb-2 pt-6">
+        <BackLink href={backLink.href} label={backLink.label} />
+        <EmptyState
+          role="alert"
+          className="mt-2"
+          title="Couldn't load this match"
+          description="Check your connection and try again."
+          action={
+            <Button type="button" onClick={() => setReloadKey(k => k + 1)}>
+              Try again
+            </Button>
+          }
+        />
+      </div>
+    )
   }
 
   if (loadingMatch || !matchId || !match) {
@@ -278,14 +383,42 @@ export function MatchDetailView({
           hasTeamsPanel ? 'max-w-6xl' : 'max-w-xl'
         }`}
       >
-        <BackLink href={backLink.href} label={backLink.label} />
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <BackLink href={backLink.href} label={backLink.label} />
+          {refreshError ? (
+            <p role="alert" className="mb-4 text-xs text-muted-foreground">
+              Couldn&apos;t refresh.{' '}
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void refetchMatchRoster()}
+                className="font-semibold text-foreground underline underline-offset-2 disabled:opacity-60"
+              >
+                {refreshing ? 'Retrying…' : 'Try again'}
+              </button>
+            </p>
+          ) : lastUpdatedAt != null ? (
+            <p className="mb-4 font-mono text-xs text-fog">
+              {refreshing
+                ? 'Updating…'
+                : formatUpdatedLabel(
+                    lastUpdatedAt,
+                    Math.max(now, lastUpdatedAt)
+                  )}
+            </p>
+          ) : null}
+        </div>
 
         <div
-          className={`mt-2 grid min-w-0 gap-10 ${
-            hasTeamsPanel ? 'lg:grid-cols-2 lg:gap-12' : ''
-          }`}
+          className={cn(
+            'mt-2 grid min-w-0 gap-10',
+            // Desktop: details over admin tools on the left, teams on the
+            // right. Phones stack details, teams, then admin tools.
+            hasTeamsPanel &&
+              'lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-6'
+          )}
         >
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
             <MatchDetails
               match={match}
               rsvpCount={confirmedRsvps.length}
@@ -300,6 +433,26 @@ export function MatchDetailView({
               currentUserId={userId}
               readOnly={isMatchReadOnly(match, canManageMatch)}
             />
+
+            {rosterError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-border px-3 py-2.5 text-sm text-muted-foreground"
+              >
+                <span className="min-w-[12rem] flex-1">
+                  Couldn&apos;t load the teams and RSVPs for this match.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={refreshing}
+                  onClick={() => void refetchMatchRoster()}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
 
             {match.clubId && clubPermissionError && (
               <div
@@ -319,26 +472,10 @@ export function MatchDetailView({
                 </button>
               </div>
             )}
-
-            {canManageMatch && (
-              <>
-                <EditMatchCard
-                  matchId={matchId}
-                  match={match}
-                  onSaved={refetchAfterRosterChange}
-                  onDeleted={() => router.push(backLink.href)}
-                />
-                <ImpersonateRSVP
-                  match={match}
-                  matchRSVPs={matchRSVPs}
-                  onDone={refetchAfterRosterChange}
-                />
-              </>
-            )}
           </div>
 
           {hasTeamsPanel && (
-            <div className="min-w-0 space-y-6">
+            <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
               {showRatePlayers && (
                 <RatePlayersButton
                   unratedCount={unratedCount}
@@ -397,6 +534,58 @@ export function MatchDetailView({
                 }
               />
             </div>
+          )}
+
+          {canManageMatch && (
+            // After the teams in the DOM so phones (and keyboard / screen reader
+            // order) read details, teams, admin tools. Collapsed on phones,
+            // always open on desktop, where the grid places it under details. forceMount keeps form state while collapsed.
+            <AccordionPrimitive.Root
+              type="single"
+              collapsible
+              className="min-w-0 lg:col-start-1 lg:row-start-2 lg:self-start"
+            >
+              <AccordionPrimitive.Item
+                value="admin-tools"
+                className="rounded-2xl border border-border lg:rounded-none lg:border-0"
+              >
+                <AccordionPrimitive.Header className="lg:hidden">
+                  <AccordionPrimitive.Trigger className="flex min-h-[56px] w-full items-center justify-between gap-4 px-4 py-3 text-left [&[data-state=open]>svg]:rotate-180">
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-display text-xl font-extrabold uppercase tracking-[0.02em]">
+                        Admin tools
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        Edit the match, RSVP for a player
+                      </span>
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200"
+                    />
+                  </AccordionPrimitive.Trigger>
+                </AccordionPrimitive.Header>
+                <AccordionPrimitive.Content
+                  forceMount
+                  className="space-y-6 px-3 pb-3 data-[state=closed]:hidden lg:!block lg:p-0"
+                >
+                  <EditMatchCard
+                    matchId={matchId}
+                    match={match}
+                    onSaved={refetchAfterRosterChange}
+                    onDeleted={() => {
+                      setFlashNotice('Match deleted.')
+                      router.push(backLink.href)
+                    }}
+                  />
+                  <ImpersonateRSVP
+                    match={match}
+                    matchRSVPs={matchRSVPs}
+                    onDone={refetchAfterRosterChange}
+                  />
+                </AccordionPrimitive.Content>
+              </AccordionPrimitive.Item>
+            </AccordionPrimitive.Root>
           )}
         </div>
 

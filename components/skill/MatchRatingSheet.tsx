@@ -1,6 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -69,7 +79,12 @@ export function MatchRatingSheet({
   const [expanded, setExpanded] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const savingRef = useRef(false)
+  // The discard dialog opens from state, so Radix has no trigger to return
+  // focus to; Keep rating sends it back to Cancel.
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
+  const discardingRef = useRef(false)
   // Bumped whenever the sheet opens or unmounts; a save from an earlier
   // opening must not touch this one.
   const openGenRef = useRef(0)
@@ -84,6 +99,8 @@ export function MatchRatingSheet({
     setFilter('all')
     setExpanded(null)
     setError('')
+    setConfirmDiscard(false)
+    discardingRef.current = false
     setSaving(false)
     savingRef.current = false
     // Only re-seed when the sheet opens, not when ratings refresh behind it.
@@ -128,9 +145,21 @@ export function MatchRatingSheet({
     setError('')
   }
 
+  // Overlay tap, Escape and Cancel all land here; unsaved ratings need a
+  // confirm before they are thrown away.
   const handleOpenChange = (next: boolean) => {
     if (!next && savingRef.current) return
+    if (!next && changeCount > 0) {
+      setConfirmDiscard(true)
+      return
+    }
     onOpenChange(next)
+  }
+
+  const discardChanges = () => {
+    discardingRef.current = true
+    setConfirmDiscard(false)
+    onOpenChange(false)
   }
 
   const handleSave = async () => {
@@ -322,6 +351,7 @@ export function MatchRatingSheet({
                 : `${ratedCount} of ${rateableCount} rated`}
             </p>
             <Button
+              ref={cancelButtonRef}
               type="button"
               variant="outline"
               disabled={saving}
@@ -341,6 +371,35 @@ export function MatchRatingSheet({
           </div>
         </div>
       </SheetContent>
+      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+        <AlertDialogContent
+          onCloseAutoFocus={event => {
+            // After Discard the sheet closes and handles its own focus.
+            if (discardingRef.current) {
+              discardingRef.current = false
+              return
+            }
+            event.preventDefault()
+            cancelButtonRef.current?.focus()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Discard {changeCount} {changeCount === 1 ? 'change' : 'changes'}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Your new ratings haven&apos;t been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {/* Radix focuses Cancel first, so Keep rating is the default. */}
+            <AlertDialogCancel>Keep rating</AlertDialogCancel>
+            <AlertDialogAction onClick={discardChanges}>
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   )
 }

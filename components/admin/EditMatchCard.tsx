@@ -53,21 +53,27 @@ export function EditMatchCard({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
-  const initialValues = useMemo(() => {
-    const d = new Date(match.date)
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    const loc = match.location
-    return {
-      date: `${y}-${m}-${day}`,
-      time: match.time || '',
-      locationName: (loc?.name || '').trim(),
-      address: (loc?.address || '').trim(),
-      lat: loc && hasValidCoords(loc) ? loc.lat : null,
-      lng: loc && hasValidCoords(loc) ? loc.lng : null,
-    }
-  }, [match])
+  const d = new Date(match.date)
+  const savedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const savedTime = match.time || ''
+  const loc = match.location
+  const savedLocationName = (loc?.name || '').trim()
+  const savedAddress = (loc?.address || '').trim()
+  const savedLat = loc && hasValidCoords(loc) ? loc.lat : null
+  const savedLng = loc && hasValidCoords(loc) ? loc.lng : null
+  // Keyed on the saved values, not the match object: a background refresh
+  // hands over a new object with the same values and must not wipe a draft.
+  const initialValues = useMemo(
+    () => ({
+      date: savedDate,
+      time: savedTime,
+      locationName: savedLocationName,
+      address: savedAddress,
+      lat: savedLat,
+      lng: savedLng,
+    }),
+    [savedDate, savedTime, savedLocationName, savedAddress, savedLat, savedLng]
+  )
 
   useEffect(() => {
     setDate(initialValues.date)

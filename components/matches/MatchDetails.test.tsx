@@ -186,4 +186,23 @@ describe('MatchDetails', () => {
       screen.queryByText(/your position for this match/i)
     ).not.toBeInTheDocument()
   })
+
+  it('holds the CTA slot with a disabled "RSVP opens" button before RSVP opens', () => {
+    const kickoff = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+    render(
+      <MatchDetails
+        match={{ ...baseMatch, date: kickoff, rsvpOpen: false }}
+        rsvpCount={0}
+        userRsvp={null}
+        userProfilePosition={null}
+      />
+    )
+
+    expect(screen.queryByText('RSVPButtonMock')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: /^RSVP opens \w{3} \d{1,2}:\d{2} [AP]M$/,
+      })
+    ).toBeDisabled()
+  })
 })

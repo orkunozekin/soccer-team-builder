@@ -184,15 +184,61 @@ describe('MatchRatingSheet', () => {
 
     await rate(user, 'Bob', '7')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Discard 1 change?',
+    })
+    await user.click(within(confirm).getByRole('button', { name: 'Discard' }))
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     )
-    expect(document.body.style.pointerEvents).not.toBe('none')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(document.body.style.pointerEvents).not.toBe('none')
+    )
 
     await openSheet(user)
     expect(screen.getByLabelText('Bob: not rated')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save ratings' })).toBeDisabled()
     expect(saveClubSkillRankingAPI).not.toHaveBeenCalled()
+  })
+
+  it('asks before discarding unsaved ratings, defaulting to Keep rating', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await openSheet(user)
+
+    await rate(user, 'Bob', '7')
+    await rate(user, 'Dan', '5')
+    await user.keyboard('{Escape}')
+
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Discard 2 changes?',
+    })
+    const keep = within(confirm).getByRole('button', { name: 'Keep rating' })
+    await waitFor(() => expect(keep).toHaveFocus())
+    await user.click(keep)
+
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Bob: rated 7')).toBeInTheDocument()
+    expect(screen.getByText('2 changes')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    )
+  })
+
+  it('closes without asking when nothing changed', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await openSheet(user)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it("doesn't let non-members be rated", async () => {

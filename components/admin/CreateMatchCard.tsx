@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import { format } from 'date-fns'
+import Link from 'next/link'
 import { LocationPicker } from '@/components/admin/LocationPicker'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Card,
   CardContent,
@@ -20,15 +22,36 @@ interface CreateMatchCardProps {
   /** Club to stamp on the match; falls back to users.activeClubId when omitted. */
   clubId?: string | null
   onMatchCreated?: () => void
+  /** Link target for the "View match" link after a create. */
+  hrefFor?: (matchId: string) => string
+  /** Controlled open state; the card manages it itself when omitted. */
+  expanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
+}
+
+function createErrorMessage(err: unknown): string {
+  // Only createMatchAPI can throw here: it rethrows the API's sanitized
+  // `error` string.
+  return err instanceof Error && err.message && !(err instanceof SyntaxError)
+    ? err.message
+    : 'Failed to create match'
 }
 
 export function CreateMatchCard({
   clubId: clubIdProp,
   onMatchCreated,
+  hrefFor,
+  expanded: expandedProp,
+  onExpandedChange,
 }: CreateMatchCardProps) {
   const { userData } = useAuth()
   const { addMatch } = useMatchStore()
-  const [expanded, setExpanded] = useState(false)
+  const [expandedState, setExpandedState] = useState(false)
+  const expanded = expandedProp ?? expandedState
+  const setExpanded = (next: boolean) => {
+    setExpandedState(next)
+    onExpandedChange?.(next)
+  }
   const [date, setDate] = useState('')
   const [time, setTime] = useState('09:00')
   const [locationName, setLocationName] = useState('')
@@ -37,12 +60,15 @@ export function CreateMatchCard({
   const [lng, setLng] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState(false)
+  const [created, setCreated] = useState<{
+    matchId: string
+    date: Date
+  } | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    setSuccess(false)
+    setCreated(null)
 
     if (!date || !time) {
       setError('Please provide both date and time')
@@ -81,23 +107,25 @@ export function CreateMatchCard({
         location,
         clubId
       )
-      const newMatch = await getMatch(matchId)
-
-      if (newMatch) {
-        addMatch(newMatch)
+      // The match exists now; a failed read-back only skips the local add
+      // (the list refetches) and must not show a create error.
+      try {
+        const newMatch = await getMatch(matchId)
+        if (newMatch) addMatch(newMatch)
+      } catch {
+        console.error('Failed to read back the new match')
       }
 
-      setSuccess(true)
+      setCreated({ matchId, date: matchDate })
       setDate('')
       setTime('09:00')
       setLocationName('')
       setAddress('')
       setLat(null)
       setLng(null)
-      setTimeout(() => setSuccess(false), 3000)
       onMatchCreated?.()
-    } catch {
-      setError('Failed to create match')
+    } catch (err: unknown) {
+      setError(createErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -112,7 +140,48 @@ export function CreateMatchCard({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {!expanded ? (
+        {created ? (
+          <div
+            role="status"
+            className="space-y-3 rounded-md bg-success-wash/20 p-3 text-sm"
+          >
+            <p className="text-success">
+              Match created for {format(created.date, "EEE MMM d 'at' h:mm a")}.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {hrefFor ? (
+                <Link
+                  href={hrefFor(created.matchId)}
+                  className={buttonVariants({ size: 'sm' })}
+                >
+                  View match
+                </Link>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCreated(null)
+                  setExpanded(true)
+                }}
+              >
+                Create another
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setCreated(null)
+                  setExpanded(false)
+                }}
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : !expanded ? (
           <Button
             type="button"
             variant="outline"
@@ -161,14 +230,11 @@ export function CreateMatchCard({
             />
 
             {error && (
-              <div className="rounded-md bg-danger-wash/20 p-3 text-sm text-danger">
+              <div
+                role="alert"
+                className="rounded-md bg-danger-wash/20 p-3 text-sm text-danger"
+              >
                 {error}
-              </div>
-            )}
-
-            {success && (
-              <div className="rounded-md bg-success-wash/20 p-3 text-sm text-success">
-                Match created successfully!
               </div>
             )}
 

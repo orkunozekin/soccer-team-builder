@@ -27,6 +27,7 @@ Companion to [`docs/AGENT_CONTEXT.md`](../docs/AGENT_CONTEXT.md), root [`AGENTS.
 - Admin redirects gated on auth `loading` instead of `rolePending` / `profileReady`
 - Per-user state (profile, feature flags, a "ready" signal) that survives an account switch: the previous user's value exposed or marked ready for the next user, especially on error/timeout fallbacks
 - New or changed Firestore compound queries (`where` + `orderBy`, multi-field filters) without a matching entry in `firestore.indexes.json`, or without an explicit note that production indexes must be deployed/`Enabled` before traffic uses that query (emulators often skip this check)
+- Form or draft state reset from an effect keyed on a whole shared object (profile, match) rather than the fields it shows, so an unrelated write or a background refetch wipes unsaved edits
 - Regression tests that mock away the hook, cache, provider, overlay, or other state boundary whose recovery behavior the test claims to cover
 
 ## Do not nitpick

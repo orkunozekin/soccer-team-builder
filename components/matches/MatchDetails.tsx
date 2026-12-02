@@ -17,7 +17,7 @@ import {
   getRsvpStatusForMatch,
 } from '@/lib/utils/matchStatus'
 import { getTeamPositionOccupancy } from '@/lib/utils/pitchLayout'
-import { hasMatchStarted } from '@/lib/utils/rsvpScheduler'
+import { getNextRSVPOpenTime, hasMatchStarted } from '@/lib/utils/rsvpScheduler'
 import { isGoalkeeper } from '@/lib/utils/teamGenerator'
 import { useMatchStore } from '@/store/matchStore'
 import { Match } from '@/types/match'
@@ -51,6 +51,13 @@ function positionLabel(value: string | null): string {
   if (!value) return 'None'
   const p = SOCCER_POSITIONS.find(x => x.value === value)
   return p ? p.label : value
+}
+
+function rsvpClosedLabel(matchDate: Date, time: string): string {
+  const opensAt = getNextRSVPOpenTime(matchDate, time)
+  return opensAt && opensAt > new Date()
+    ? `RSVP opens ${format(opensAt, 'EEE h:mm a')}`
+    : 'RSVP closed'
 }
 
 export function MatchDetails({
@@ -184,7 +191,7 @@ export function MatchDetails({
             <p
               className={cn(
                 'inline-block text-sm font-medium text-mist',
-                bumpHeadcount && 'animate-headcount-bump'
+                bumpHeadcount && 'motion-safe:animate-headcount-bump'
               )}
             >
               {showCheckInHeadcount
@@ -198,7 +205,7 @@ export function MatchDetails({
               className={cn(
                 'space-y-3 border-t border-border pt-4',
                 highlightPosition &&
-                  'animate-slide-up-fade rounded-xl border border-ok-pill-border bg-ok-pill p-4'
+                  'rounded-xl border border-ok-pill-border bg-ok-pill p-4 motion-safe:animate-slide-up-fade'
               )}
             >
               <p className="font-display text-xl font-extrabold uppercase">
@@ -276,7 +283,14 @@ export function MatchDetails({
                 currentUserId={currentUserId}
               />
             </div>
-          ) : null}
+          ) : (
+            // Holds the CTA slot so the card doesn't jump when RSVP opens.
+            <div className="pt-1">
+              <Button size="hero" className="w-full" disabled>
+                {rsvpClosedLabel(matchDate, match.time)}
+              </Button>
+            </div>
+          )}
 
           <CheckInButton
             match={match}
