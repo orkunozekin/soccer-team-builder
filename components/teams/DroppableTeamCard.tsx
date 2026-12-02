@@ -19,6 +19,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { resolveTeamColor, teamTextColor } from '@/lib/constants/teamColors'
+import {
+  SWAP_DROP_PREFIX,
+  teamHasRoom,
+  teamLabel,
+} from '@/lib/lineup/lineupEditor'
 import { cn } from '@/lib/utils'
 import type { AttendanceLabel } from '@/lib/utils/checkIn'
 import {
@@ -29,7 +34,17 @@ import { isGoalkeeper } from '@/lib/utils/teamGenerator'
 import { Team } from '@/types/team'
 import { User } from '@/types/user'
 
-type DragData = { playerId: string; fromTeamId: string }
+export type DragData = { playerId: string; fromTeamId: string }
+export type SwapDropData = { kind: 'swap'; playerId: string; teamId: string }
+
+/** Lineup edit-mode wiring for a list row. */
+export type RowSelectProps = {
+  label: string
+  selected: boolean
+  swapTarget: boolean
+  disabled?: boolean
+  onSelect: () => void
+}
 
 export function CheckInStatusIcon({
   label,
@@ -42,12 +57,12 @@ export function CheckInStatusIcon({
   const icon =
     label === 'Present' ? (
       <CheckCircle2
-        className={cn('h-4 w-4 shrink-0 text-emerald-600', className)}
+        className={cn('h-4 w-4 shrink-0 text-success', className)}
         aria-hidden
       />
     ) : label === 'No-show' ? (
       <XCircle
-        className={cn('h-4 w-4 shrink-0 text-red-600', className)}
+        className={cn('h-4 w-4 shrink-0 text-danger', className)}
         aria-hidden
       />
     ) : (
@@ -78,7 +93,7 @@ export function CheckInStatusLegend({ className }: { className?: string }) {
       aria-label="Check-in status legend"
     >
       <li className="inline-flex items-center gap-1.5">
-        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+        <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden />
         Present
       </li>
       <li className="inline-flex items-center gap-1.5">
@@ -86,7 +101,7 @@ export function CheckInStatusLegend({ className }: { className?: string }) {
         Pending
       </li>
       <li className="inline-flex items-center gap-1.5">
-        <XCircle className="h-3.5 w-3.5 text-red-600" aria-hidden />
+        <XCircle className="h-3.5 w-3.5 text-danger" aria-hidden />
         No-show
       </li>
     </ul>
@@ -104,12 +119,15 @@ export function PlayerTile({
   onCancelRSVP,
   attendanceLabel,
   onHostCheckIn,
+  select,
   className,
 }: {
   user: User
   teamColor?: string | null
   showGrip?: boolean
   gripProps?: HTMLAttributes<HTMLSpanElement>
+  /** Lineup edit mode: the jersey and name become a select button. */
+  select?: RowSelectProps
   isCurrentUser?: boolean
   isAdmin?: boolean
   onCancelRSVP?: (userId: string, displayName: string) => void
@@ -125,26 +143,8 @@ export function PlayerTile({
   )
   const isPresent = attendanceLabel === 'Present'
 
-  return (
-    <div
-      className={cn(
-        '-mx-1 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm sm:gap-2 sm:px-2',
-        isCurrentUser && 'bg-primary/20 font-medium ring-1 ring-primary/50',
-        className
-      )}
-      // WebKit: do not turn jersey + name + position into a Maps link.
-      {...{ 'x-apple-data-detectors': 'false' }}
-    >
-      {showGrip && (
-        <span
-          {...gripProps}
-          className="flex shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:text-mist active:cursor-grabbing"
-          title="Drag to move to another team"
-          aria-label="Drag to move player to another team"
-        >
-          <GripVertical className="h-4 w-4" />
-        </span>
-      )}
+  const identity = (
+    <>
       <span
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
         style={{
@@ -154,21 +154,66 @@ export function PlayerTile({
       >
         {formatJerseyDisplay(user.jerseyNumber)}
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate leading-tight" title={displayName}>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate leading-tight" title={displayName}>
           {displayName}
-        </p>
+        </span>
         {user.position ? (
-          <p
+          <span
             className={cn(
-              'truncate text-xs leading-tight text-muted-foreground',
+              'block truncate text-xs leading-tight text-muted-foreground',
               isGoalkeeper(user.position) && 'font-medium text-warning'
             )}
           >
             {formatPositionDisplay(user.position)}
-          </p>
+          </span>
         ) : null}
-      </div>
+      </span>
+    </>
+  )
+
+  return (
+    <div
+      className={cn(
+        '-mx-1 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm sm:gap-2 sm:px-2',
+        isCurrentUser && 'bg-primary/20 font-medium ring-1 ring-primary/50',
+        select?.selected && 'bg-primary/15 ring-2 ring-primary',
+        select?.swapTarget &&
+          !select.selected &&
+          'outline-dashed outline-1 -outline-offset-1 outline-fog/70',
+        className
+      )}
+      // WebKit: do not turn jersey + name + position into a Maps link.
+      {...{ 'x-apple-data-detectors': 'false' }}
+    >
+      {showGrip && (
+        <span
+          {...gripProps}
+          className="-my-1.5 flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+          title="Drag to another team or onto a player"
+          aria-label={`Drag ${displayName} to another team or onto a player`}
+        >
+          <GripVertical className="h-5 w-5" />
+        </span>
+      )}
+      {select ? (
+        <button
+          type="button"
+          className="-my-1.5 flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed sm:gap-2"
+          aria-label={
+            select.swapTarget
+              ? `${select.label}. Swap with selected player`
+              : select.label
+          }
+          aria-pressed={select.selected}
+          disabled={select.disabled}
+          onClick={select.onSelect}
+        >
+          {identity}
+        </button>
+      ) : (
+        identity
+      )}
       {(attendanceLabel || showMenu) && (
         <div className="flex shrink-0 items-center gap-0.5">
           {attendanceLabel ? (
@@ -215,58 +260,89 @@ export function PlayerTile({
 function DraggablePlayerRow({
   user,
   team,
-  dndEnabled,
+  editing,
   transferring,
   isCurrentUser,
   isAdmin,
   onCancelRSVP,
   attendanceLabel,
   onHostCheckIn,
+  select,
 }: {
   user: User
   team: Team
-  dndEnabled: boolean
+  editing: boolean
   transferring: string | null
   isCurrentUser: boolean
   isAdmin: boolean
   onCancelRSVP?: (userId: string, displayName: string) => void
   attendanceLabel?: AttendanceLabel | null
   onHostCheckIn?: (userId: string, attended: boolean) => void
+  select?: RowSelectProps
 }) {
   const id = `player:${user.uid}:${team.id}`
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
     id,
     data: { playerId: user.uid, fromTeamId: team.id } satisfies DragData,
-    disabled: !dndEnabled,
+    disabled: !editing,
+  })
+  // Dropping a dragged player onto this row swaps the two.
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `${SWAP_DROP_PREFIX}${user.uid}:${team.id}`,
+    data: {
+      kind: 'swap',
+      playerId: user.uid,
+      teamId: team.id,
+    } satisfies SwapDropData,
+    disabled: !editing,
   })
 
   return (
     <div
-      ref={setNodeRef}
+      ref={node => {
+        setDragRef(node)
+        setDropRef(node)
+      }}
       className={cn(
-        dndEnabled && 'hover:bg-card',
-        (isDragging || transferring === user.uid) && 'opacity-40'
+        'rounded-md',
+        (isDragging || transferring === user.uid) && 'opacity-40',
+        isOver && !isDragging && 'ring-2 ring-ring'
       )}
     >
       <PlayerTile
         user={user}
         teamColor={team.color}
-        showGrip={dndEnabled}
+        showGrip={editing}
         gripProps={{ ...listeners, ...attributes }}
         isCurrentUser={isCurrentUser}
         isAdmin={isAdmin}
         onCancelRSVP={onCancelRSVP}
         attendanceLabel={attendanceLabel}
         onHostCheckIn={onHostCheckIn}
+        select={select}
       />
     </div>
   )
 }
 
+/** Lineup edit mode wiring for a whole team card. */
+export type TeamCardLineupProps = {
+  selectedPlayerId: string | null
+  selectedTeamId: string | null
+  busy: boolean
+  onTapPlayer: (playerId: string, teamId: string) => void
+  onTapTeam: (teamId: string) => void
+  playerLabel: (user: User, team: Team) => string
+}
+
 export interface DroppableTeamCardProps {
   team: Team
   teamUsers: User[]
-  dndEnabled: boolean
   transferring: string | null
   currentUserId?: string | null
   isAdmin?: boolean
@@ -274,39 +350,44 @@ export interface DroppableTeamCardProps {
   onHostCheckIn?: (userId: string, attended: boolean) => void
   /** userId → check-in status; omit/empty to hide icons */
   attendanceByUserId?: Map<string, AttendanceLabel>
+  /** Present only while an admin has "Edit lineup" on. */
+  lineup?: TeamCardLineupProps
 }
 
 export function DroppableTeamCard({
   team,
   teamUsers,
-  dndEnabled,
   transferring,
   currentUserId,
   isAdmin = false,
   onCancelRSVP,
   onHostCheckIn,
   attendanceByUserId,
+  lineup,
 }: DroppableTeamCardProps) {
+  const editing = Boolean(lineup)
   const { isOver, setNodeRef } = useDroppable({
     id: team.id,
-    disabled: !dndEnabled,
+    disabled: !editing,
   })
+  const selectingFromOtherTeam = Boolean(
+    lineup?.selectedPlayerId && lineup.selectedTeamId !== team.id
+  )
+  const hasRoom = teamHasRoom(team)
 
   return (
     <Card
       ref={setNodeRef}
       className={cn(
         'min-w-0 overflow-hidden',
-        dndEnabled &&
-          'outline outline-1 outline-transparent hover:outline-zinc-300',
-        isOver && dndEnabled && 'outline-2 outline-zinc-400 ring-2 ring-ring'
+        editing && 'outline outline-1 outline-transparent hover:outline-border',
+        isOver && editing && 'outline-2 outline-ring ring-2 ring-ring',
+        selectingFromOtherTeam && 'outline-dashed outline-fog/70'
       )}
     >
       <CardHeader>
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <CardTitle className="min-w-0">
-            {team.name || `Team ${team.teamNumber}`}
-          </CardTitle>
+          <CardTitle className="min-w-0">{teamLabel(team)}</CardTitle>
           <Badge
             style={{
               backgroundColor: resolveTeamColor(team.color),
@@ -317,11 +398,23 @@ export function DroppableTeamCard({
             {team.playerIds.length}/{team.maxSize}
           </Badge>
         </div>
-        {dndEnabled && (
-          <p className="text-xs text-muted-foreground">
-            Use the grip handle (⋮⋮) on a player to drag them to another team.
-          </p>
-        )}
+        {lineup && selectingFromOtherTeam ? (
+          hasRoom ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-2 min-h-11 w-full"
+              disabled={lineup.busy}
+              onClick={() => lineup.onTapTeam(team.id)}
+            >
+              Move here
+            </Button>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Full. Tap a player below to swap.
+            </p>
+          )
+        ) : null}
       </CardHeader>
       <CardContent>
         <div className="space-y-2">
@@ -333,7 +426,7 @@ export function DroppableTeamCard({
                 key={user.uid}
                 user={user}
                 team={team}
-                dndEnabled={dndEnabled}
+                editing={editing}
                 transferring={transferring}
                 isCurrentUser={
                   currentUserId != null && user.uid === currentUserId
@@ -342,6 +435,17 @@ export function DroppableTeamCard({
                 onCancelRSVP={onCancelRSVP}
                 onHostCheckIn={onHostCheckIn}
                 attendanceLabel={attendanceByUserId?.get(user.uid) ?? null}
+                select={
+                  lineup
+                    ? {
+                        label: lineup.playerLabel(user, team),
+                        selected: lineup.selectedPlayerId === user.uid,
+                        swapTarget: selectingFromOtherTeam,
+                        disabled: lineup.busy,
+                        onSelect: () => lineup.onTapPlayer(user.uid, team.id),
+                      }
+                    : undefined
+                }
               />
             ))
           )}

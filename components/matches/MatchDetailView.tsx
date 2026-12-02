@@ -5,7 +5,6 @@ import { useParams, useRouter } from 'next/navigation'
 import { EditMatchCard } from '@/components/admin/EditMatchCard'
 import { ImpersonateRSVP } from '@/components/admin/ImpersonateRSVP'
 import { RsvpOrderCard } from '@/components/admin/RsvpOrderCard'
-import { PlayerTransfer } from '@/components/admin/PlayerTransfer'
 import { RebalanceTeamsButton } from '@/components/admin/RebalanceTeamsButton'
 import { PageLoadingSkeleton } from '@/components/LoadingSkeleton'
 import { MatchDetails } from '@/components/matches/MatchDetails'
@@ -397,14 +396,6 @@ export function MatchDetailView({
                   ) : null
                 }
               />
-              {canManageMatch && (
-                <PlayerTransfer
-                  matchId={matchId}
-                  teams={teams}
-                  users={usersWithMatchPosition}
-                  onTransferComplete={refetchAfterRosterChange}
-                />
-              )}
             </div>
           )}
         </div>

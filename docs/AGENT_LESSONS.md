@@ -329,3 +329,10 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Gap:** A new `ProfileFormSkeleton` used `Skeleton`, which always added `animate-pulse`. Earlier callers had each added `motion-reduce:animate-none` themselves, so any new caller that forgot it kept pulsing for users who asked for reduced motion.
 - **Going forward:** When a shared primitive animates (pulse, press scale, transitions), add the `motion-reduce:` override in the primitive itself, not at each call site.
 - **Pointers:** `components/ui/skeleton.tsx`, `components/ui/button.tsx`
+
+### 2026-12-02 — Re-check a preview against current data before sending it
+
+- **Source:** PR #153 · Greptile
+- **Gap:** The lineup editor planned a move when the target team had room, showed a preview, then sent the saved plan on Confirm. A refetch in between could fill the target, so Confirm sent a one-way move into a full team and the server silently cascaded another player. Separately, the bulk "Mark all present" Undo could overlap a single check-in for the same RSVP, and its late clear could erase the newer choice.
+- **Going forward:** A confirm step re-validates its plan against the latest state (on every data change and again at click time) and closes with an explanation when it no longer applies. Bulk and single writes to the same records never run at the same time; disable each while the other is in flight.
+- **Pointers:** `lib/lineup/lineupEditor.ts` (`revalidate` action, `revalidateLineupChange`), `components/teams/TeamsDisplay.tsx` (`confirmPending`, `checkInGuard`)

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { DualTeamPitchView } from './DualTeamPitchView'
+import type { MarkerLineupProps } from './PlayerMarker'
 import { SinglePitchView } from './SinglePitchView'
 import { TeamToggle } from './TeamToggle'
 import { useWindowWidth } from '@/lib/hooks/useWindowWidth'
@@ -15,7 +16,8 @@ export interface SoccerPitchProps {
   users: User[]
   matchRSVPs?: RSVP[]
   benchPlayerIds?: string[]
-  onPlayerClick?: (userId: string, teamId: string | null) => void
+  /** Admin lineup edit mode for the markers. */
+  lineup?: MarkerLineupProps
   isAdmin?: boolean
   currentUserId?: string | null
 }
@@ -24,7 +26,7 @@ export function SoccerPitch({
   teams,
   users,
   matchRSVPs = [],
-  onPlayerClick,
+  lineup,
   isAdmin = false,
   currentUserId = null,
 }: SoccerPitchProps) {
@@ -70,7 +72,7 @@ export function SoccerPitch({
         players={layoutTeamOnPitch(team, users, matchRSVPs, 'bottom')}
         isMobile={isMobile}
         isAdmin={isAdmin}
-        onPlayerClick={onPlayerClick}
+        lineup={lineup}
         currentUserId={currentUserId}
       />
     )
@@ -85,7 +87,7 @@ export function SoccerPitch({
       playersBottom={layoutTeamOnPitch(teamBottom, users, matchRSVPs, 'bottom')}
       isMobile={isMobile}
       isAdmin={isAdmin}
-      onPlayerClick={onPlayerClick}
+      lineup={lineup}
       currentUserId={currentUserId}
     />
   )
@@ -123,7 +125,7 @@ export function SoccerPitch({
                 )}
                 isMobile={isMobile}
                 isAdmin={isAdmin}
-                onPlayerClick={onPlayerClick}
+                lineup={lineup}
                 currentUserId={currentUserId}
               />
             ) : null}
@@ -137,7 +139,7 @@ export function SoccerPitch({
                 players={layoutTeamOnPitch(team, users, matchRSVPs, 'bottom')}
                 isMobile={isMobile}
                 isAdmin={isAdmin}
-                onPlayerClick={onPlayerClick}
+                lineup={lineup}
                 currentUserId={currentUserId}
               />
             ))}
