@@ -224,6 +224,9 @@ describe('MatchRatingSheet', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText('Bob: rated 7')).toBeInTheDocument()
     expect(screen.getByText('2 changes')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    )
   })
 
   it('closes without asking when nothing changed', async () => {

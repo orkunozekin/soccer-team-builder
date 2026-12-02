@@ -306,6 +306,7 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Gap:** `ProfileForm` reset its inputs from an effect keyed on the whole `userData` object. Once the sidebar theme toggle started merging `themePreference` into `userData`, a theme switch on `/profile` wiped any unsaved name, jersey or position edits.
 - **Going forward:** When a form mirrors shared state, depend on the specific fields it edits, not the parent object. Before adding a new writer to a shared store, check every effect keyed on that object.
 - **Pointers:** `components/profile/ProfileForm.tsx`, `components/profile/ProfileForm.test.tsx`, `lib/theme/saveThemePreference.ts`
+- **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions; `.greptile/rules.md`
 
 ### 2026-11-03 — Merge profile writes into current state, not a pre-await snapshot
 
@@ -350,3 +351,11 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Gap:** The new focus refetch on the match page ignored a `null` match (deleted while the tab was away) and kept the old match, marked "Updated just now". The initial load already redirected for missing or permission-denied matches; the refresh path didn't share that branch.
 - **Going forward:** When adding a refetch path (focus, retry, post-mutation), route not-found / permission-denied results through the same handler as the first load, before writing data or freshness timestamps.
 - **Pointers:** `components/matches/MatchDetailView.tsx` (`leaveUnavailableMatch`, `isMatchUnavailableError`)
+
+### 2026-12-02 — A focus refetch wiped the Edit match draft
+
+- **Source:** PR #154 · Greptile
+- **Gap:** `EditMatchCard` reset its fields from a `useMemo` keyed on the `match` object. The new focus refetch stores a fresh match object every time, so an admin who switched tabs mid-edit came back to a reset form even though nothing had changed.
+- **Going forward:** Same rule as the 2026-11-03 `ProfileForm` lesson: key form resets on the saved field values. Check this whenever a new refresh path starts replacing shared objects.
+- **Pointers:** `components/admin/EditMatchCard.tsx` (`initialValues`), `components/admin/EditMatchCard.test.tsx`
+- **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions; `.greptile/rules.md`

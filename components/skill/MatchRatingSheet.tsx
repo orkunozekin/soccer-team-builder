@@ -81,6 +81,10 @@ export function MatchRatingSheet({
   const [error, setError] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const savingRef = useRef(false)
+  // The discard dialog opens from state, so Radix has no trigger to return
+  // focus to; Keep rating sends it back to Cancel.
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
+  const discardingRef = useRef(false)
   // Bumped whenever the sheet opens or unmounts; a save from an earlier
   // opening must not touch this one.
   const openGenRef = useRef(0)
@@ -96,6 +100,7 @@ export function MatchRatingSheet({
     setExpanded(null)
     setError('')
     setConfirmDiscard(false)
+    discardingRef.current = false
     setSaving(false)
     savingRef.current = false
     // Only re-seed when the sheet opens, not when ratings refresh behind it.
@@ -152,6 +157,7 @@ export function MatchRatingSheet({
   }
 
   const discardChanges = () => {
+    discardingRef.current = true
     setConfirmDiscard(false)
     onOpenChange(false)
   }
@@ -345,6 +351,7 @@ export function MatchRatingSheet({
                 : `${ratedCount} of ${rateableCount} rated`}
             </p>
             <Button
+              ref={cancelButtonRef}
               type="button"
               variant="outline"
               disabled={saving}
@@ -365,7 +372,17 @@ export function MatchRatingSheet({
         </div>
       </SheetContent>
       <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={event => {
+            // After Discard the sheet closes and handles its own focus.
+            if (discardingRef.current) {
+              discardingRef.current = false
+              return
+            }
+            event.preventDefault()
+            cancelButtonRef.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               Discard {changeCount} {changeCount === 1 ? 'change' : 'changes'}?
