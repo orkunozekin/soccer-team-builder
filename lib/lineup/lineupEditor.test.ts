@@ -6,8 +6,10 @@ import {
   applyLineupChange,
   averageRating,
   inverseLineupChange,
+  lineupActionsForDrop,
   lineupEditorReducer,
   planLineupChange,
+  preferSwapCollision,
   previewLineupChange,
   revalidateLineupChange,
 } from './lineupEditor'
@@ -311,5 +313,102 @@ describe('lineupEditorReducer', () => {
       { type: 'cancel' },
     ])
     expect(state).toEqual(INITIAL_LINEUP_EDITOR_STATE)
+  })
+})
+
+describe('revalidate', () => {
+  const pendingMove = lineupEditorReducer(
+    lineupEditorReducer(
+      INITIAL_LINEUP_EDITOR_STATE,
+      { type: 'tapPlayer', playerId: 'alex', teamId: 'Red' },
+      teams
+    ),
+    { type: 'tapTeam', teamId: 'Green' },
+    teams
+  )
+
+  it('keeps a preview that still applies', () => {
+    expect(
+      lineupEditorReducer(pendingMove, { type: 'revalidate' }, teams)
+    ).toBe(pendingMove)
+  })
+
+  it('closes a move whose target filled up, keeping the selection', () => {
+    const refilled = teams.map(t =>
+      t.id === 'Green' ? { ...t, playerIds: ['lee', 'x', 'y'] } : t
+    )
+    expect(
+      lineupEditorReducer(pendingMove, { type: 'revalidate' }, refilled)
+    ).toEqual({
+      selection: { playerId: 'alex', teamId: 'Red' },
+      pending: null,
+      notice: 'Green is full. Pick a player on it to swap.',
+    })
+  })
+
+  it('clears everything when the selected player moved away', () => {
+    const moved = teams.map(t =>
+      t.id === 'Red'
+        ? { ...t, playerIds: ['jordan', 'sam'] }
+        : t.id === 'Blue'
+          ? { ...t, playerIds: [...t.playerIds, 'alex'] }
+          : t
+    )
+    expect(
+      lineupEditorReducer(pendingMove, { type: 'revalidate' }, moved)
+    ).toEqual(INITIAL_LINEUP_EDITOR_STATE)
+  })
+})
+
+describe('drag and drop', () => {
+  const drop = (target: Parameters<typeof lineupActionsForDrop>[1]) =>
+    lineupActionsForDrop({ playerId: 'alex', teamId: 'Red' }, target).reduce(
+      (s, a) => lineupEditorReducer(s, a, teams),
+      INITIAL_LINEUP_EDITOR_STATE
+    )
+
+  it('dropping on a player proposes a swap', () => {
+    expect(
+      drop({ kind: 'player', playerId: 'riley', teamId: 'Blue' }).pending
+    ).toEqual({
+      type: 'swap',
+      playerId: 'alex',
+      fromTeamId: 'Red',
+      toTeamId: 'Blue',
+      swapWithPlayerId: 'riley',
+    })
+  })
+
+  it('dropping on a team with room proposes a move', () => {
+    expect(drop({ kind: 'team', teamId: 'Green' }).pending).toEqual({
+      type: 'move',
+      playerId: 'alex',
+      fromTeamId: 'Red',
+      toTeamId: 'Green',
+    })
+  })
+
+  it('dropping on a full team explains instead of moving', () => {
+    expect(drop({ kind: 'team', teamId: 'Blue' })).toEqual({
+      selection: { playerId: 'alex', teamId: 'Red' },
+      pending: null,
+      notice: 'Blue is full. Pick a player on it to swap.',
+    })
+  })
+
+  it('dropping on the same team does nothing', () => {
+    expect(drop({ kind: 'team', teamId: 'Red' })).toEqual(
+      INITIAL_LINEUP_EDITOR_STATE
+    )
+    expect(drop({ kind: 'player', playerId: 'jordan', teamId: 'Red' })).toEqual(
+      INITIAL_LINEUP_EDITOR_STATE
+    )
+  })
+
+  it('prefers a player row over the team card under the pointer', () => {
+    const card = { id: 'Blue' }
+    const row = { id: 'swap:riley:Blue' }
+    expect(preferSwapCollision([card, row])).toEqual([row])
+    expect(preferSwapCollision([card])).toEqual([card])
   })
 })

@@ -250,6 +250,40 @@ describe('TeamsDisplay lineup editor', () => {
     ).toBeInTheDocument()
   })
 
+  it('closes a preview whose target filled up after a refetch', async () => {
+    const user = userEvent.setup()
+    const onTeamsChanged = vi.fn()
+    const view = (current: Team[]) => (
+      <FeatureFlagContext.Provider value={{ 'pitch-lineup-view': true }}>
+        <TeamsDisplay
+          matchId="m1"
+          teams={current}
+          users={users}
+          isAdmin
+          onTeamsChanged={onTeamsChanged}
+        />
+      </FeatureFlagContext.Provider>
+    )
+    const { rerender } = render(view(teams))
+    await user.click(screen.getByRole('button', { name: 'Edit lineup' }))
+    await user.click(marker(/^u1, number 7, ST, Team 1$/))
+    await user.click(
+      within(screen.getByRole('group', { name: 'Move to team' })).getByRole(
+        'button',
+        { name: /^Team 3/ }
+      )
+    )
+    expect(screen.getByRole('button', { name: 'Move player' })).toBeVisible()
+
+    // Refetch: someone else filled Team 3.
+    rerender(view([teams[0], teams[1], makeTeam('t3', 3, ['u5', 'u6'])]))
+    expect(screen.queryByRole('button', { name: 'Move player' })).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Team 3 is full. Pick a player on it to swap.'
+    )
+    expect(transferMock).not.toHaveBeenCalled()
+  })
+
   it('offers Undo after Mark all present', async () => {
     const user = userEvent.setup()
     vi.mocked(hostCheckInAllAPI).mockResolvedValue({

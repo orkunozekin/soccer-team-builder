@@ -33,6 +33,12 @@ export function useLineupEditor(teams: Team[], enabled: boolean) {
     }
   }, [teams, selection])
 
+  // A refetch can fill the target of an open preview; never leave a stale
+  // one-way move ready to confirm.
+  useEffect(() => {
+    dispatch({ type: 'revalidate' })
+  }, [teams])
+
   const active = Boolean(selection || pending)
   useEffect(() => {
     if (!active) return
@@ -54,6 +60,11 @@ export function useLineupEditor(teams: Team[], enabled: boolean) {
   )
   const back = useCallback(() => dispatch({ type: 'back' }), [])
   const cancel = useCallback(() => dispatch({ type: 'cancel' }), [])
+  const revalidate = useCallback(() => dispatch({ type: 'revalidate' }), [])
+  const run = useCallback(
+    (actions: LineupEditorAction[]) => actions.forEach(dispatch),
+    []
+  )
 
-  return { ...state, tapPlayer, tapTeam, back, cancel }
+  return { ...state, tapPlayer, tapTeam, back, cancel, revalidate, run }
 }

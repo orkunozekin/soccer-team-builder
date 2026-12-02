@@ -51,6 +51,8 @@ import {
   type LineupChange,
   applyLineupChange,
   inverseLineupChange,
+  lineupActionsForDrop,
+  preferSwapCollision,
   previewLineupChange,
   revalidateLineupChange,
   teamLabel,
@@ -62,6 +64,7 @@ import {
   hasCheckInWindowStarted,
   isCheckInWindowEnded,
 } from '@/lib/utils/checkIn'
+import { useAuthStore } from '@/store/authStore'
 import { useMatchStore } from '@/store/matchStore'
 import { RSVP } from '@/types/rsvp'
 import { Team } from '@/types/team'
@@ -92,12 +95,9 @@ interface TeamsDisplayProps {
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback
 
-/** Prefer a player row (swap) over the team card (move) it sits in. */
 const preferSwapTargets: CollisionDetection = args => {
   const hits = pointerWithin(args)
-  const collisions = hits.length > 0 ? hits : rectIntersection(args)
-  const swap = collisions.find(c => String(c.id).startsWith('swap:'))
-  return swap ? [swap] : collisions
+  return preferSwapCollision(hits.length > 0 ? hits : rectIntersection(args))
 }
 
 export function TeamsDisplay({
@@ -179,13 +179,36 @@ export function TeamsDisplay({
   const showMarkAllPresent =
     isAdmin && Boolean(matchId) && unmarkedConfirmedCount > 0
 
+  // Check-in writes land in the shared match store. Each request remembers the
+  // match and signed-in user it started for, and is dropped after unmount.
+  const checkInGenRef = useRef(0)
+  useEffect(() => {
+    const gen = ++checkInGenRef.current
+    return () => {
+      if (checkInGenRef.current === gen) checkInGenRef.current++
+    }
+  }, [matchId])
+  const hostCheckInBusyRef = useRef(hostCheckInBusy)
+  hostCheckInBusyRef.current = hostCheckInBusy
+  const checkInGuard = useCallback(() => {
+    const gen = checkInGenRef.current
+    const uid = useAuthStore.getState().user?.uid ?? null
+    return () =>
+      gen === checkInGenRef.current &&
+      (useAuthStore.getState().user?.uid ?? null) === uid
+  }, [])
+
   const handleHostCheckIn = useCallback(
     async (userId: string, attended: boolean) => {
-      if (!matchId || hostCheckInBusy) return
+      // Never overlap the bulk mark or its Undo: an older clear could land
+      // after a newer single change.
+      if (!matchId || hostCheckInBusy || markAllPresentBusy) return
       setHostCheckInBusy(userId)
       setTransferError('')
+      const isCurrent = checkInGuard()
       try {
         const res = await hostCheckInAPI(matchId, userId, attended)
+        if (!isCurrent()) return
         updateRSVPAttendance(res.rsvpId, {
           attended: attended ? true : null,
           checkedInAt: attended ? new Date() : null,
@@ -193,58 +216,38 @@ export function TeamsDisplay({
         })
         onTeamsChanged?.()
       } catch (err) {
-        setTransferError(errorMessage(err, 'Failed to update check-in'))
+        if (isCurrent()) {
+          setTransferError(errorMessage(err, 'Failed to update check-in'))
+        }
       } finally {
         setHostCheckInBusy(null)
       }
     },
-    [matchId, hostCheckInBusy, updateRSVPAttendance, onTeamsChanged]
+    [
+      matchId,
+      hostCheckInBusy,
+      markAllPresentBusy,
+      checkInGuard,
+      updateRSVPAttendance,
+      onTeamsChanged,
+    ]
   )
-
-  const handleMarkAllPresent = useCallback(async () => {
-    if (!matchId || markAllPresentBusy) return
-    setMarkAllPresentBusy(true)
-    setTransferError('')
-    try {
-      const res = await hostCheckInAllAPI(matchId)
-      const now = new Date()
-      bulkUpdateRSVPAttendance(
-        res.updated.map(item => ({
-          rsvpId: item.rsvpId,
-          attended: true,
-          checkedInAt: now,
-          checkInMethod: 'host',
-        }))
-      )
-      onTeamsChanged?.()
-      const marked = res.updated
-      if (marked.length > 0) {
-        setUndoEntry({
-          id: Date.now(),
-          message: `Marked ${marked.length} present`,
-          undo: () => void undoMarkAllPresent(marked),
-        })
-      }
-    } catch (err) {
-      setTransferError(errorMessage(err, 'Failed to mark everyone present'))
-    } finally {
-      setMarkAllPresentBusy(false)
-    }
-    // undoMarkAllPresent is stable for a given matchId (declared below).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchId, markAllPresentBusy, bulkUpdateRSVPAttendance, onTeamsChanged])
 
   /** Clears the host check-ins that "Mark all present" just added. */
   const undoMarkAllPresent = useCallback(
     async (marked: Array<{ rsvpId: string; userId: string }>) => {
-      if (!matchId) return
+      // The snackbar disables Undo while a single check-in saves; this
+      // re-checks in case the click raced that.
+      if (!matchId || hostCheckInBusyRef.current) return
       setUndoEntry(null)
       setMarkAllPresentBusy(true)
       setTransferError('')
+      const isCurrent = checkInGuard()
       try {
         const results = await Promise.allSettled(
           marked.map(item => hostCheckInAPI(matchId, item.userId, false))
         )
+        if (!isCurrent()) return
         let failed = 0
         results.forEach(result => {
           if (result.status === 'rejected') {
@@ -269,8 +272,51 @@ export function TeamsDisplay({
         setMarkAllPresentBusy(false)
       }
     },
-    [matchId, updateRSVPAttendance, onTeamsChanged]
+    [matchId, checkInGuard, updateRSVPAttendance, onTeamsChanged]
   )
+
+  const handleMarkAllPresent = useCallback(async () => {
+    if (!matchId || markAllPresentBusy || hostCheckInBusy) return
+    setMarkAllPresentBusy(true)
+    setTransferError('')
+    const isCurrent = checkInGuard()
+    try {
+      const res = await hostCheckInAllAPI(matchId)
+      if (!isCurrent()) return
+      const now = new Date()
+      bulkUpdateRSVPAttendance(
+        res.updated.map(item => ({
+          rsvpId: item.rsvpId,
+          attended: true,
+          checkedInAt: now,
+          checkInMethod: 'host',
+        }))
+      )
+      onTeamsChanged?.()
+      const marked = res.updated
+      if (marked.length > 0) {
+        setUndoEntry({
+          id: Date.now(),
+          message: `Marked ${marked.length} present`,
+          undo: () => void undoMarkAllPresent(marked),
+        })
+      }
+    } catch (err) {
+      if (isCurrent()) {
+        setTransferError(errorMessage(err, 'Failed to mark everyone present'))
+      }
+    } finally {
+      setMarkAllPresentBusy(false)
+    }
+  }, [
+    matchId,
+    markAllPresentBusy,
+    hostCheckInBusy,
+    checkInGuard,
+    bulkUpdateRSVPAttendance,
+    onTeamsChanged,
+    undoMarkAllPresent,
+  ])
 
   const onRequestCancelRSVP = useCallback(
     (userId: string, displayName: string) => {
@@ -429,6 +475,11 @@ export function TeamsDisplay({
   const confirmPending = useCallback(async () => {
     const change = editor.pending
     if (!change || transferring) return
+    // The preview may predate a refetch that filled the target team.
+    if (!revalidateLineupChange(localTeamsRef.current, change).ok) {
+      editor.revalidate()
+      return
+    }
     editor.cancel()
     const ok = await commitLineupChange(change)
     if (ok) {
@@ -514,14 +565,18 @@ export function TeamsDisplay({
     const targetTeamId =
       swapTarget?.kind === 'swap' ? swapTarget.teamId : String(over.id)
 
-    editor.cancel()
-    if (targetTeamId === data.fromTeamId) return
-    editor.tapPlayer(data.playerId, data.fromTeamId)
-    if (swapTarget?.kind === 'swap') {
-      editor.tapPlayer(swapTarget.playerId, swapTarget.teamId)
-    } else {
-      editor.tapTeam(targetTeamId)
-    }
+    editor.run(
+      lineupActionsForDrop(
+        { playerId: data.playerId, teamId: data.fromTeamId },
+        swapTarget?.kind === 'swap'
+          ? {
+              kind: 'player',
+              playerId: swapTarget.playerId,
+              teamId: swapTarget.teamId,
+            }
+          : { kind: 'team', teamId: targetTeamId }
+      )
+    )
   }
 
   const listContent = (
@@ -737,7 +792,7 @@ export function TeamsDisplay({
           {undoEntry ? (
             <UndoSnackbar
               entry={undoEntry}
-              busy={busy || markAllPresentBusy}
+              busy={busy || markAllPresentBusy || hostCheckInBusy != null}
               onDismiss={dismissUndo}
             />
           ) : null}

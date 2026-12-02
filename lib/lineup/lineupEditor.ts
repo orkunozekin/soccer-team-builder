@@ -243,6 +243,10 @@ export type LineupEditorAction =
   | { type: 'tapTeam'; teamId: string }
   | { type: 'back' }
   | { type: 'cancel' }
+  /** Teams changed (refetch, optimistic edit): drop a preview that no longer applies. */
+  | { type: 'revalidate' }
+
+export const STALE_LINEUP_NOTICE = 'The lineup changed. Pick again.'
 
 export const fullTeamNotice = (team: Team | undefined) =>
   `${team ? teamLabel(team) : 'That team'} is full. Pick a player on it to swap.`
@@ -261,6 +265,25 @@ export function lineupEditorReducer(
       return INITIAL_LINEUP_EDITOR_STATE
     case 'back':
       return { ...state, pending: null, notice: null }
+    case 'revalidate': {
+      const { pending } = state
+      if (!pending) return state
+      const plan = revalidateLineupChange(teams, pending)
+      if (plan.ok) return state
+      const stillSelected = findTeam(
+        teams,
+        pending.fromTeamId
+      )?.playerIds.includes(pending.playerId)
+      if (!stillSelected) return INITIAL_LINEUP_EDITOR_STATE
+      return {
+        selection: state.selection,
+        pending: null,
+        notice:
+          plan.reason === 'team-full'
+            ? fullTeamNotice(findTeam(teams, pending.toTeamId))
+            : STALE_LINEUP_NOTICE,
+      }
+    }
     case 'tapPlayer': {
       const { selection } = state
       if (state.pending) return state
@@ -306,4 +329,35 @@ export function lineupEditorReducer(
       return INITIAL_LINEUP_EDITOR_STATE
     }
   }
+}
+
+// --- Drag and drop -------------------------------------------------------------
+
+/**
+ * A drop is the same gesture as tap-then-tap: select the dragged player, then
+ * tap the player or team it landed on. Dropping on the player's own team is
+ * a no-op.
+ */
+export function lineupActionsForDrop(
+  dragged: LineupSelection,
+  target: LineupTarget
+): LineupEditorAction[] {
+  if (target.teamId === dragged.teamId) return [{ type: 'cancel' }]
+  return [
+    { type: 'cancel' },
+    { type: 'tapPlayer', playerId: dragged.playerId, teamId: dragged.teamId },
+    target.kind === 'player'
+      ? { type: 'tapPlayer', playerId: target.playerId, teamId: target.teamId }
+      : { type: 'tapTeam', teamId: target.teamId },
+  ]
+}
+
+export const SWAP_DROP_PREFIX = 'swap:'
+
+/** Prefer a player row (swap) over the team card (move) it sits in. */
+export function preferSwapCollision<T extends { id: string | number }>(
+  collisions: T[]
+): T[] {
+  const swap = collisions.find(c => String(c.id).startsWith(SWAP_DROP_PREFIX))
+  return swap ? [swap] : collisions
 }

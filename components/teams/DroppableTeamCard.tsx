@@ -19,7 +19,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { resolveTeamColor, teamTextColor } from '@/lib/constants/teamColors'
-import { teamHasRoom, teamLabel } from '@/lib/lineup/lineupEditor'
+import {
+  SWAP_DROP_PREFIX,
+  teamHasRoom,
+  teamLabel,
+} from '@/lib/lineup/lineupEditor'
 import { cn } from '@/lib/utils'
 import type { AttendanceLabel } from '@/lib/utils/checkIn'
 import {
@@ -289,7 +293,7 @@ function DraggablePlayerRow({
   })
   // Dropping a dragged player onto this row swaps the two.
   const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: `swap:${user.uid}:${team.id}`,
+    id: `${SWAP_DROP_PREFIX}${user.uid}:${team.id}`,
     data: {
       kind: 'swap',
       playerId: user.uid,
