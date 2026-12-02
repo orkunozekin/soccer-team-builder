@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ClubContextSwitcher } from './ClubContextSwitcher'
+import type { ClubSwitchResult } from '@/lib/hooks/useClubWorkspace'
 import type { ClubMembershipWithClub } from '@/types/club'
 
 function membership(
@@ -173,9 +174,9 @@ describe('ClubContextSwitcher', () => {
 
   it('spins on the chosen club and closes once the switch lands', async () => {
     const user = userEvent.setup()
-    let finish: (ok: boolean) => void = () => {}
+    let finish: (result: ClubSwitchResult) => void = () => {}
     const onSwitch = vi.fn(
-      () => new Promise<boolean>(resolve => (finish = resolve))
+      () => new Promise<ClubSwitchResult>(resolve => (finish = resolve))
     )
     const props = {
       clubName: 'Alpha FC',
@@ -198,7 +199,7 @@ describe('ClubContextSwitcher', () => {
     expect(within(row).getByLabelText('Switching')).toBeInTheDocument()
 
     rerender(<ClubContextSwitcher {...props} switching={false} />)
-    await act(async () => finish(true))
+    await act(async () => finish({ ok: true }))
     expect(
       screen.queryByRole('button', { name: /beta united/i })
     ).not.toBeInTheDocument()

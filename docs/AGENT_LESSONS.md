@@ -307,3 +307,12 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Going forward:** One in-flight save per document: queue saves, re-check the signed-in uid right before each queued request is sent, and hide the entry point while a save is pending. Test the order of the API calls, not just the final store state.
 - **Pointers:** `store/skillAssessmentStore.ts` (`saveQueue`), `components/matches/RSVPButton.tsx` (`showSkillStep`), `store/skillAssessmentStore.test.ts`
 - **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions; `.greptile/rules.md`
+
+### 2026-12-02 — A shared error needs its request, not a remembered target
+
+- **Source:** PR #151 · Greptile
+- **Gap:** The club switcher renders twice (desktop rail and mobile header). The switch error lived in the shared `useClubWorkspace` hook while each switcher remembered its own last requested club. After a rail failure was closed, a later header failure for another club made the rail show the header's error, and its Retry used the rail's old club.
+- **Going forward:** Return the failure from the action (`{ ok: false, error }`) and store the message with its target in the instance that started it; clear it when that overlay closes. Keep only the busy flag shared. Test two instances failing in turn.
+- **Pointers:** `lib/hooks/useClubWorkspace.ts` (`switchClub`), `components/layout/ClubContextSwitcher.tsx`, `components/layout/AppShell.test.tsx`
+- **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions (generation guards)
+

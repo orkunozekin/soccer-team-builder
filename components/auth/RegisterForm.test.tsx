@@ -131,4 +131,15 @@ describe('RegisterForm', () => {
       'true'
     )
   })
+
+  it('focuses the first invalid field on submit, including passwords', async () => {
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+    await user.type(screen.getByLabelText('Display name'), 'Alex')
+    await user.type(screen.getByLabelText('Email'), 'alex@example.com')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(
+      screen.getByLabelText('Password', { selector: 'input' })
+    ).toHaveFocus()
+  })
 })

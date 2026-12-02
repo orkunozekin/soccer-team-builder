@@ -11,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import type { ClubSwitchResult } from '@/lib/hooks/useClubWorkspace'
 import { cn } from '@/lib/utils'
 import { formatMembershipRole } from '@/lib/utils/roleLabels'
 import type { ClubMembershipRole, ClubMembershipWithClub } from '@/types/club'
@@ -35,8 +36,6 @@ export function ClubContextSwitcher({
   clubId,
   memberships,
   switching,
-  switchError,
-  onDismissError,
   showCreateClub,
   onSwitch,
   variant = 'card',
@@ -47,45 +46,42 @@ export function ClubContextSwitcher({
   clubId: string
   memberships: ClubMembershipWithClub[]
   switching: boolean
-  /** Failure from the last switch; shown only by the instance that started it. */
-  switchError?: string
-  onDismissError?: () => void
   showCreateClub: boolean
-  /** Resolve `false` when the switch failed; the list then shows `switchError`. */
-  onSwitch: (clubId: string) => Promise<boolean> | void
+  /** Resolve `{ ok: false, error }` to keep the list open with that error. */
+  onSwitch: (clubId: string) => Promise<ClubSwitchResult> | void
   variant?: ClubSwitcherVariant
   className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  // The rail and the mobile header each render a switcher; only the one the
-  // user picked from tracks the request, spins and reports its failure.
-  const [requestedClubId, setRequestedClubId] = useState<string | null>(null)
+  // The rail and the mobile header each render a switcher; each tracks only
+  // its own request and failure, so one never shows or retries the other's.
+  const [pendingClubId, setPendingClubId] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{
+    clubId: string
+    message: string
+  } | null>(null)
   // Controlled close does not go through onOpenChange, so clear the filter here too.
   const closeSwitcher = () => {
     setOpen(false)
     setQuery('')
+    setFailure(null)
   }
 
   const requestSwitch = async (nextClubId: string) => {
-    onDismissError?.()
-    setRequestedClubId(nextClubId)
-    const ok = await onSwitch(nextClubId)
-    if (ok === false) {
+    setFailure(null)
+    setPendingClubId(nextClubId)
+    const result = await onSwitch(nextClubId)
+    setPendingClubId(null)
+    if (result && !result.ok) {
+      setFailure({ clubId: nextClubId, message: result.error })
       // Reopen if the user closed the list mid-switch, so the error is seen.
       setOpen(true)
       return
     }
-    setRequestedClubId(null)
     closeSwitcher()
   }
 
-  const dismissError = () => {
-    setRequestedClubId(null)
-    onDismissError?.()
-  }
-
-  const visibleError = requestedClubId && !switching ? switchError : ''
   const active = memberships.filter(m => m.status === 'active')
   const showSearch = active.length >= CLUB_SEARCH_MIN
   const needle = query.trim().toLowerCase()
@@ -98,7 +94,10 @@ export function ClubContextSwitcher({
       open={open}
       onOpenChange={next => {
         setOpen(next)
-        if (!next) setQuery('')
+        if (!next) {
+          setQuery('')
+          setFailure(null)
+        }
       }}
     >
       <PopoverTrigger
@@ -124,17 +123,15 @@ export function ClubContextSwitcher({
         <ChevronDownIcon className="h-4 w-4 shrink-0 text-fog" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
-        {visibleError ? (
+        {failure && !switching ? (
           <div
             role="alert"
             className="flex items-start gap-2 border-b border-border bg-danger-wash/20 px-3 py-2 text-sm text-danger"
           >
-            <p className="min-w-0 flex-1 py-1">{visibleError}</p>
+            <p className="min-w-0 flex-1 py-1">{failure.message}</p>
             <button
               type="button"
-              onClick={() => {
-                if (requestedClubId) void requestSwitch(requestedClubId)
-              }}
+              onClick={() => void requestSwitch(failure.clubId)}
               className="shrink-0 rounded-md px-2 py-1 font-semibold underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               Retry
@@ -142,7 +139,7 @@ export function ClubContextSwitcher({
             <button
               type="button"
               aria-label="Dismiss error"
-              onClick={dismissError}
+              onClick={() => setFailure(null)}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="h-4 w-4" aria-hidden />
@@ -168,7 +165,7 @@ export function ClubContextSwitcher({
           ) : (
             filtered.map(membership => {
               const current = membership.clubId === clubId
-              const pending = switching && membership.clubId === requestedClubId
+              const pending = switching && membership.clubId === pendingClubId
               return (
                 <li key={membership.clubId}>
                   <button

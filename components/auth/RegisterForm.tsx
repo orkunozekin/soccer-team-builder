@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter } from 'next/navigation'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, type FieldErrors, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { FieldMessage, FormError } from '@/components/auth/FormError'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
@@ -55,6 +55,23 @@ const registerSchema = z
 
 type RegisterValues = z.infer<typeof registerSchema>
 
+/** Form order; each name is also the input id. */
+const FIELD_ORDER = [
+  'displayName',
+  'email',
+  'password',
+  'confirmPassword',
+] as const satisfies readonly (keyof RegisterValues)[]
+
+/**
+ * `PasswordInput` does not forward refs, so react-hook-form cannot focus it;
+ * focus the first invalid field by id instead.
+ */
+function focusFirstError(errors: FieldErrors<RegisterValues>) {
+  const first = FIELD_ORDER.find(name => errors[name])
+  if (first) document.getElementById(first)?.focus()
+}
+
 /** `aria-describedby` / `aria-invalid` for a field and its message. */
 function describe(id: string, error?: string, hasHint = false) {
   return {
@@ -85,6 +102,7 @@ export function RegisterForm({
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
     mode: 'onTouched',
+    shouldFocusError: false,
     defaultValues: {
       displayName: '',
       email: '',
@@ -184,7 +202,7 @@ export function RegisterForm({
 
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, focusFirstError)}
       noValidate
       className="w-full space-y-4"
     >

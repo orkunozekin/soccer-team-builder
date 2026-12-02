@@ -518,6 +518,52 @@ describe('AppShell', () => {
     })
   })
 
+  it('never shows or retries another switcher’s failure', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useClubMembershipsMock.mockReturnValue({
+      memberships: [
+        membership('alpha', 'Alpha FC'),
+        membership('beta', 'Beta United', 'club_admin'),
+        membership('gamma', 'Gamma Rovers'),
+      ],
+      loading: false,
+      error: null,
+      refresh: vi.fn(),
+    })
+    vi.mocked(updateProfileAPI)
+      .mockRejectedValueOnce(new Error('Rail failed'))
+      .mockRejectedValueOnce(new Error('Header failed'))
+    render(<AppShell />)
+    const [railTrigger, headerTrigger] = screen.getAllByLabelText('Switch club')
+
+    await user.click(railTrigger)
+    await user.click(screen.getByRole('button', { name: /beta united/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rail failed')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    await user.click(headerTrigger)
+    await user.click(screen.getByRole('button', { name: /gamma rovers/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Header failed')
+    vi.mocked(updateProfileAPI).mockResolvedValue({ success: true })
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(updateProfileAPI).toHaveBeenLastCalledWith({
+        activeClubId: 'gamma',
+      })
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    // The rail's closed failure does not come back.
+    await user.click(railTrigger)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('wraps page content in a main landmark behind a skip link', () => {
     render(
       <AppShell>
