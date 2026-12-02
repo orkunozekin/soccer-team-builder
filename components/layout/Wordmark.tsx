@@ -13,7 +13,7 @@ export function Wordmark({
       <span
         aria-hidden
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full bg-red-50',
+          'inline-flex shrink-0 items-center justify-center rounded-full bg-primary',
           size === 'lg' ? 'h-8 w-8' : 'h-7 w-7'
         )}
       >

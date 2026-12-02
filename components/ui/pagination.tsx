@@ -71,7 +71,7 @@ export function Pagination({
           type="button"
           variant="ghost"
           size="sm"
-          className="gap-1 pl-2"
+          className="min-w-11 gap-1 pl-2 md:min-w-0"
           onClick={onPrevious}
           disabled={!hasPrev}
           aria-label="Go to previous page"
@@ -94,7 +94,7 @@ export function Pagination({
                       size="icon"
                       className={cn(
                         'h-8 w-8',
-                        item === page && 'border-input font-semibold'
+                        item === page && 'border-control font-semibold'
                       )}
                       onClick={() => {
                         if (item !== page) onPageChange(item)
@@ -126,7 +126,7 @@ export function Pagination({
           type="button"
           variant="ghost"
           size="sm"
-          className="gap-1 pr-2"
+          className="min-w-11 gap-1 pr-2 md:min-w-0"
           onClick={onNext}
           disabled={!hasNext}
           aria-label="Go to next page"

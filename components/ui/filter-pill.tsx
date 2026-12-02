@@ -16,7 +16,7 @@ export const FilterPill = React.forwardRef<HTMLButtonElement, FilterPillProps>(
       type={type}
       data-active={active}
       className={cn(
-        'h-9 rounded-full px-4 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        'h-9 min-h-11 rounded-full px-4 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring md:min-h-0',
         active
           ? 'bg-chalk text-ink'
           : 'border border-line text-mist hover:text-chalk',

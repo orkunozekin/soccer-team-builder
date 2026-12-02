@@ -92,7 +92,7 @@ export function ProfileClubsSection() {
                   key={m.id}
                   className={cn(
                     'rounded-2xl border bg-card p-4 sm:p-5',
-                    isActive ? 'border-emerald-800/60' : 'border-border'
+                    isActive ? 'border-success-line' : 'border-border'
                   )}
                 >
                   <div className="flex items-center gap-3">
@@ -152,7 +152,7 @@ export function ProfileClubsSection() {
                         <Link
                           key={label}
                           href={href}
-                          className="group flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-accent/40 px-2 py-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-700/60 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+                          className="group flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-accent/40 px-2 py-3 text-sm font-medium text-foreground transition-colors hover:border-success-line hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
                         >
                           <Icon
                             aria-hidden

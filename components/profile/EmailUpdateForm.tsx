@@ -18,7 +18,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const formLabelClass = 'text-base font-semibold text-foreground tracking-tight'
 const inputClass =
-  'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground border-input bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring'
+  'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground bg-muted/50'
 
 export function EmailUpdateForm() {
   const { user, userData } = useAuth()
@@ -80,7 +80,7 @@ export function EmailUpdateForm() {
     <form onSubmit={handleSubmit} className="w-full space-y-6">
       <div className="space-y-1.5">
         <Label htmlFor="currentEmail" className={formLabelClass}>
-          Current Email
+          Current email
         </Label>
         <Input
           id="currentEmail"
@@ -95,7 +95,7 @@ export function EmailUpdateForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="newEmail" className={formLabelClass}>
-          New Email
+          New email
         </Label>
         <Input
           id="newEmail"
@@ -112,7 +112,7 @@ export function EmailUpdateForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="emailCurrentPassword" className={formLabelClass}>
-          Current Password
+          Current password
         </Label>
         <PasswordInput
           id="emailCurrentPassword"
@@ -140,7 +140,7 @@ export function EmailUpdateForm() {
           loading={loading}
           className="h-11 w-full rounded-lg text-base font-semibold shadow-sm"
         >
-          Update Email
+          Update email
         </Button>
       </div>
     </form>
