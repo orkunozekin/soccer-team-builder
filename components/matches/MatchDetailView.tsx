@@ -130,6 +130,9 @@ export function MatchDetailView({
   } | null>(null)
   const fetchGen = useRef(0)
   const refetchGen = useRef(0)
+  // Bumped whenever a load or refresh replaces the roster, so a slower
+  // profile read from either path can't overwrite a newer roster.
+  const rosterGen = useRef(0)
   const usersWithMatchPosition = useMemo(() => {
     const rsvpByUserId = new Map(matchRSVPs.map(r => [r.userId, r]))
     return rosterUsers.map(u => {
@@ -226,11 +229,13 @@ export function MatchDetailView({
           // or a later refetch cancels hydration mid-flight.
           const placeholders = buildRosterPlaceholders(participantIds, rsvps)
           setRosterUsers(placeholders)
+          const rosterVersion = ++rosterGen.current
           setLastUpdatedAt(Date.now())
           setLoadingMatch(false)
 
           const profiles = await getUsersByIds(participantIds)
-          if (gen !== fetchGen.current) return
+          if (gen !== fetchGen.current || rosterVersion !== rosterGen.current)
+            return
           setRosterUsers(mergeRosterProfiles(placeholders, profiles))
         } catch {
           if (gen !== fetchGen.current) return
@@ -310,8 +315,10 @@ export function MatchDetailView({
       const participantIds = collectMatchParticipantIds(teamsData, rsvpsData)
       const placeholders = buildRosterPlaceholders(participantIds, rsvpsData)
       setRosterUsers(placeholders)
+      const rosterVersion = ++rosterGen.current
       const usersData = await getUsersByIds(participantIds)
-      if (gen !== refetchGen.current) return
+      if (gen !== refetchGen.current || rosterVersion !== rosterGen.current)
+        return
       setRosterUsers(mergeRosterProfiles(placeholders, usersData))
     } catch (e) {
       console.error('refetchMatchRoster failed:', e)

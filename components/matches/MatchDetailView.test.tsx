@@ -737,6 +737,47 @@ describe('MatchDetailView', () => {
       nowSpy.mockRestore()
     })
 
+    it('does not let a slow first profile read overwrite a newer roster', async () => {
+      const t0 = Date.now()
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0)
+      let resolveFirstProfiles: (value: unknown[]) => void = () => {}
+      getMatchMock.mockResolvedValue(mockMatch())
+      getMatchRSVPsMock.mockResolvedValueOnce([mockRsvp('user1')])
+      getMatchTeamsMock.mockResolvedValueOnce([mockTeam()])
+      getUsersByIdsMock.mockReturnValueOnce(
+        new Promise(resolve => {
+          resolveFirstProfiles = resolve
+        })
+      )
+
+      render(<MatchDetailView backLink={backLink} />)
+      await screen.findByText('TeamsDisplayMock:1')
+
+      // A focus refresh brings a second player and finishes first.
+      nowSpy.mockReturnValue(t0 + 60_000)
+      getMatchRSVPsMock.mockResolvedValueOnce([
+        mockRsvp('user1'),
+        mockRsvp('user2'),
+      ])
+      getMatchTeamsMock.mockResolvedValueOnce([
+        { ...mockTeam(), playerIds: ['user1', 'user2'] },
+      ])
+      getUsersByIdsMock.mockResolvedValueOnce([
+        { uid: 'user1', displayName: 'One' },
+        { uid: 'user2', displayName: 'Two' },
+      ])
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(await screen.findByText('TeamsDisplayMock:2')).toBeInTheDocument()
+
+      await act(async () => {
+        resolveFirstProfiles([{ uid: 'user1', displayName: 'One' }])
+      })
+      expect(screen.getByText('TeamsDisplayMock:2')).toBeInTheDocument()
+      nowSpy.mockRestore()
+    })
+
     it('puts admin tools after the teams in reading order, collapsed on phones', async () => {
       useIsClubAdminMock.mockReturnValue({
         isClubAdmin: true,
