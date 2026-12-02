@@ -43,7 +43,7 @@ function LoginPageInner() {
           the teams.
         </>
       }
-      description="RSVP to games and get assigned to balanced teams automatically."
+      description="Tap I'm in, pick a position, and we split the roster into even sides by rating."
       panelTitle="Sign in"
       footer={
         <>

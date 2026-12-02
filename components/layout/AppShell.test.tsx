@@ -486,15 +486,108 @@ describe('AppShell', () => {
     expect(pushMock).not.toHaveBeenCalled()
   })
 
-  it('shows a user-facing error when club switch fails', async () => {
+  it('keeps a failed switch inside the switcher with retry and dismiss', async () => {
     const user = userEvent.setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.mocked(updateProfileAPI).mockRejectedValue(new Error('Network down'))
+    vi.mocked(updateProfileAPI)
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockRejectedValueOnce(new Error('Network down'))
     render(<AppShell />)
     await user.click(rail().getByLabelText('Switch club'))
     await user.click(screen.getByRole('button', { name: /beta united/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Network down')
+    const popover = within(await screen.findByRole('dialog'))
+    expect(popover.getByRole('alert')).toHaveTextContent('Network down')
+    // Only the switcher the user opened reports the failure.
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(pushMock).not.toHaveBeenCalled()
+
+    await user.click(popover.getByRole('button', { name: 'Dismiss error' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /beta united/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network down')
+    vi.mocked(updateProfileAPI).mockResolvedValue({ success: true })
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/c/beta/matches')
+    })
+    expect(updateProfileAPI).toHaveBeenCalledTimes(3)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
+  it('wraps page content in a main landmark behind a skip link', () => {
+    render(
+      <AppShell>
+        <p>page</p>
+      </AppShell>
+    )
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'content')
+    expect(within(main).getByText('page')).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(
+      screen.getByRole('link', { name: 'Skip to content' })
+    ).toHaveAttribute('href', '#content')
+  })
+
+  it('keeps the main landmark and skip link when signed out', () => {
+    useAuthMock.mockReturnValue({ user: null, userData: null, loading: false })
+    render(
+      <AppShell>
+        <p>page</p>
+      </AppShell>
+    )
+    expect(
+      within(screen.getByRole('main')).getByText('page')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Skip to content' })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('navigation', { name: 'Club tabs' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows club tabs on phones with the active section marked', () => {
+    usePathnameMock.mockReturnValue('/c/beta/invites')
+    render(<AppShell />)
+    const tabs = within(screen.getByRole('navigation', { name: 'Club tabs' }))
+    expect(tabs.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Matches',
+      'Roster',
+      'Invites',
+      'Settings',
+    ])
+    expect(tabs.getByRole('link', { name: 'Invites' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(tabs.getByRole('link', { name: 'Matches' })).not.toHaveAttribute(
+      'aria-current'
+    )
+  })
+
+  it('hides club tabs when the club has a single section', () => {
+    render(<AppShell />)
+    expect(
+      screen.queryByRole('navigation', { name: 'Club tabs' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides club tabs on platform admin pages', () => {
+    usePathnameMock.mockReturnValue('/admin/users')
+    useClubMembershipsMock.mockReturnValue({
+      memberships: [membership('beta', 'Beta United', 'club_admin')],
+      loading: false,
+      error: null,
+      refresh: vi.fn(),
+    })
+    render(<AppShell />)
+    expect(
+      screen.queryByRole('navigation', { name: 'Club tabs' })
+    ).not.toBeInTheDocument()
   })
 })

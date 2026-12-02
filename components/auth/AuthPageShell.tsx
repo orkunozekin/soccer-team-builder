@@ -28,7 +28,7 @@ export function AuthPageShell({
         className="pitch-stripes pointer-events-none absolute inset-x-0 top-0 h-[24rem]"
       />
       <div className="relative mx-auto flex w-full max-w-md flex-col gap-8 px-4 pb-12 pt-10 sm:pt-16">
-        <header className="animate-slide-up-fade">
+        <header className="motion-safe:animate-slide-up-fade">
           <h1 className="text-balance font-display text-6xl font-black uppercase leading-[0.88] sm:text-7xl">
             {title}
           </h1>
@@ -39,7 +39,7 @@ export function AuthPageShell({
 
         <section
           aria-labelledby="auth-panel-title"
-          className="animate-slide-up-fade rounded-3xl border border-border bg-card/95 p-5 shadow-2xl shadow-elevation sm:p-6"
+          className="rounded-3xl border border-border bg-card/95 p-5 shadow-2xl shadow-elevation motion-safe:animate-slide-up-fade sm:p-6"
           style={{ animationDelay: '80ms', animationFillMode: 'backwards' }}
         >
           <div className="mb-5 space-y-1">

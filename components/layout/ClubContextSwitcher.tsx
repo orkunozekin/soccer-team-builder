@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { CheckIcon, ChevronDownIcon } from '@radix-ui/react-icons'
+import { Loader2, X } from 'lucide-react'
 import Link from 'next/link'
 import { ClubBadge } from '@/components/layout/ClubBadge'
 import { Input } from '@/components/ui/input'
@@ -34,6 +35,8 @@ export function ClubContextSwitcher({
   clubId,
   memberships,
   switching,
+  switchError,
+  onDismissError,
   showCreateClub,
   onSwitch,
   variant = 'card',
@@ -44,18 +47,45 @@ export function ClubContextSwitcher({
   clubId: string
   memberships: ClubMembershipWithClub[]
   switching: boolean
+  /** Failure from the last switch; shown only by the instance that started it. */
+  switchError?: string
+  onDismissError?: () => void
   showCreateClub: boolean
-  onSwitch: (clubId: string) => void
+  /** Resolve `false` when the switch failed; the list then shows `switchError`. */
+  onSwitch: (clubId: string) => Promise<boolean> | void
   variant?: ClubSwitcherVariant
   className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  // The rail and the mobile header each render a switcher; only the one the
+  // user picked from tracks the request, spins and reports its failure.
+  const [requestedClubId, setRequestedClubId] = useState<string | null>(null)
   // Controlled close does not go through onOpenChange, so clear the filter here too.
   const closeSwitcher = () => {
     setOpen(false)
     setQuery('')
   }
+
+  const requestSwitch = async (nextClubId: string) => {
+    onDismissError?.()
+    setRequestedClubId(nextClubId)
+    const ok = await onSwitch(nextClubId)
+    if (ok === false) {
+      // Reopen if the user closed the list mid-switch, so the error is seen.
+      setOpen(true)
+      return
+    }
+    setRequestedClubId(null)
+    closeSwitcher()
+  }
+
+  const dismissError = () => {
+    setRequestedClubId(null)
+    onDismissError?.()
+  }
+
+  const visibleError = requestedClubId && !switching ? switchError : ''
   const active = memberships.filter(m => m.status === 'active')
   const showSearch = active.length >= CLUB_SEARCH_MIN
   const needle = query.trim().toLowerCase()
@@ -94,6 +124,31 @@ export function ClubContextSwitcher({
         <ChevronDownIcon className="h-4 w-4 shrink-0 text-fog" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
+        {visibleError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 border-b border-border bg-danger-wash/20 px-3 py-2 text-sm text-danger"
+          >
+            <p className="min-w-0 flex-1 py-1">{visibleError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                if (requestedClubId) void requestSwitch(requestedClubId)
+              }}
+              className="shrink-0 rounded-md px-2 py-1 font-semibold underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={dismissError}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        ) : null}
         {showSearch ? (
           <div className="border-b border-border p-2">
             <Input
@@ -113,14 +168,19 @@ export function ClubContextSwitcher({
           ) : (
             filtered.map(membership => {
               const current = membership.clubId === clubId
+              const pending = switching && membership.clubId === requestedClubId
               return (
                 <li key={membership.clubId}>
                   <button
                     type="button"
                     disabled={switching}
+                    aria-busy={pending || undefined}
                     onClick={() => {
-                      closeSwitcher()
-                      onSwitch(membership.clubId)
+                      if (current) {
+                        closeSwitcher()
+                        return
+                      }
+                      void requestSwitch(membership.clubId)
                     }}
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-accent disabled:opacity-60"
                   >
@@ -133,7 +193,12 @@ export function ClubContextSwitcher({
                         {formatMembershipRole(membership.role)}
                       </span>
                     </span>
-                    {current ? (
+                    {pending ? (
+                      <Loader2
+                        className="h-4 w-4 shrink-0 animate-spin"
+                        aria-label="Switching"
+                      />
+                    ) : current ? (
                       <CheckIcon className="h-4 w-4 shrink-0" aria-hidden />
                     ) : null}
                   </button>

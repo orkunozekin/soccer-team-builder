@@ -171,12 +171,13 @@ export function useClubWorkspace() {
     return { kind: 'ready' }
   })()
 
-  const switchClub = async (clubId: string) => {
+  /** Resolves false only when the switch was attempted and failed. */
+  const switchClub = async (clubId: string): Promise<boolean> => {
     if (!userData || !displayClubId || clubId === displayClubId || switching) {
-      return
+      return true
     }
     const next = activeMemberships.find(m => m.clubId === clubId)
-    if (!next) return
+    if (!next) return true
 
     setSwitching(true)
     setSwitchError('')
@@ -186,7 +187,7 @@ export function useClubWorkspace() {
 
       // Stay on platform pages (profile/admin/auth). On club sections, keep
       // the same section when the new role allows it; otherwise land on Matches.
-      if (isPlatformPath(pathname)) return
+      if (isPlatformPath(pathname)) return true
 
       const nextSections = clubSubNavSections({
         slug: next.club.slug,
@@ -202,7 +203,7 @@ export function useClubWorkspace() {
         const href = nextSections.find(s => s.id === currentId)?.href
         if (href) {
           router.push(href)
-          return
+          return true
         }
       }
 
@@ -210,11 +211,13 @@ export function useClubWorkspace() {
       if (pathname !== nextMatches) {
         router.push(nextMatches)
       }
+      return true
     } catch (err) {
       console.error('Failed to switch club:', err)
       setSwitchError(
         err instanceof Error ? err.message : 'Failed to switch club'
       )
+      return false
     } finally {
       setSwitching(false)
     }
@@ -229,6 +232,7 @@ export function useClubWorkspace() {
     activeSectionHref,
     switching,
     switchError,
+    clearSwitchError: () => setSwitchError(''),
     showCreateClub: Boolean(clubCreationEnabled && isSuperUser),
     switchClub,
   }

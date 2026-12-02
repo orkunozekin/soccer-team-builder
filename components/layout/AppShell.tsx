@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { HamburgerMenuIcon } from '@radix-ui/react-icons'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { AccountMenu } from '@/components/layout/AccountMenu'
 import { AccountNav } from '@/components/layout/AccountNav'
 import {
@@ -10,6 +11,10 @@ import {
   type ClubSwitcherVariant,
 } from '@/components/layout/ClubContextSwitcher'
 import { ClubNav } from '@/components/layout/ClubNav'
+import {
+  CLUB_TAB_BAR_PADDING,
+  ClubTabBar,
+} from '@/components/layout/ClubTabBar'
 import { ClubWorkspaceStatus } from '@/components/layout/ClubWorkspaceStatus'
 import { Navigation } from '@/components/layout/Navigation'
 import { PlatformAdminNav } from '@/components/layout/PlatformAdminNav'
@@ -28,7 +33,30 @@ import {
 import { useAdmin } from '@/lib/hooks/useAdmin'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useClubWorkspace } from '@/lib/hooks/useClubWorkspace'
+import { cn } from '@/lib/utils'
 import { clubMatchesPath } from '@/lib/utils/clubPaths'
+
+/** Target of the skip link; `tabIndex` lets it take focus after the jump. */
+const CONTENT_ID = 'content'
+
+function SkipLink() {
+  return (
+    <a
+      href={`#${CONTENT_ID}`}
+      className="sr-only rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground outline-none focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      Skip to content
+    </a>
+  )
+}
+
+function PageContent({ children }: { children?: React.ReactNode }) {
+  return (
+    <main id={CONTENT_ID} tabIndex={-1} className="min-w-0 flex-1 outline-none">
+      {children}
+    </main>
+  )
+}
 
 /**
  * Signed-in workspace: club switcher + club/admin/account nav (desktop rail,
@@ -39,15 +67,17 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
   const { user, userData, loading } = useAuth()
   const { isAdmin } = useAdmin()
   const workspace = useClubWorkspace()
+  const pathname = usePathname() ?? ''
   const [sheetOpen, setSheetOpen] = useState(false)
 
   if (loading) {
     return (
       <div className="flex min-h-dvh flex-col">
+        <SkipLink />
         <div className="sticky top-0 z-20 mb-4">
           <NavLoadingSkeleton />
         </div>
-        <div className="min-w-0 flex-1">{children}</div>
+        <PageContent>{children}</PageContent>
         <SiteFooter />
       </div>
     )
@@ -56,10 +86,11 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
   if (!user) {
     return (
       <div className="flex min-h-dvh flex-col">
+        <SkipLink />
         <div className="sticky top-0 z-20 mb-4">
           <Navigation />
         </div>
-        <div className="min-w-0 flex-1">{children}</div>
+        <PageContent>{children}</PageContent>
         <SiteFooter />
       </div>
     )
@@ -67,6 +98,11 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
 
   const club = workspace.status.kind === 'ready' ? workspace.displayClub : null
   const brandHref = club ? clubMatchesPath(club.slug) : '/join'
+  // A single tab is not navigation; platform admin pages are not club pages.
+  const showTabBar =
+    Boolean(club) &&
+    workspace.sections.length > 1 &&
+    !pathname.startsWith('/admin')
 
   const renderSwitcher = (variant: ClubSwitcherVariant) =>
     club ? (
@@ -77,10 +113,10 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
         clubId={club.id}
         memberships={workspace.activeMemberships}
         switching={workspace.switching}
+        switchError={workspace.switchError}
+        onDismissError={workspace.clearSwitchError}
         showCreateClub={workspace.showCreateClub}
-        onSwitch={clubId => {
-          void workspace.switchClub(clubId)
-        }}
+        onSwitch={workspace.switchClub}
       />
     ) : (
       <ClubWorkspaceStatus status={workspace.status} variant={variant} />
@@ -88,6 +124,7 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh w-full">
+      <SkipLink />
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col self-start border-r border-line/60 bg-rail text-chalk md:flex">
         <div className="px-5 pb-4 pt-6">
           <Link
@@ -116,7 +153,12 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col',
+          showTabBar && CLUB_TAB_BAR_PADDING
+        )}
+      >
         <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line/60 bg-rail/95 px-3 py-2 text-chalk backdrop-blur md:hidden">
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
             <SheetTrigger asChild>
@@ -183,14 +225,15 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
             jerseyNumber={userData?.jerseyNumber}
           />
         </header>
-        {workspace.switchError ? (
-          <p role="alert" className="px-4 pt-3 text-sm text-flare">
-            {workspace.switchError}
-          </p>
-        ) : null}
-        <div className="min-w-0 flex-1">{children}</div>
+        <PageContent>{children}</PageContent>
         <SiteFooter />
       </div>
+      {showTabBar ? (
+        <ClubTabBar
+          sections={workspace.sections}
+          activeHref={workspace.activeSectionHref}
+        />
+      ) : null}
     </div>
   )
 }

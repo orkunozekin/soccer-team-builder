@@ -1,19 +1,22 @@
 'use client'
 
 import { useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter } from 'next/navigation'
-import { FormError } from '@/components/auth/FormError'
+import { Controller, useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { FieldMessage, FormError } from '@/components/auth/FormError'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
+import { recordAuditEventAPI, redeemInviteAPI } from '@/lib/api/client'
 import {
+  getAuthErrorMessage,
   loginWithGoogle,
   registerUser,
-  getAuthErrorMessage,
 } from '@/lib/firebase/auth'
-import { recordAuditEventAPI, redeemInviteAPI } from '@/lib/api/client'
 import { afterInviteRedeemed } from '@/lib/hooks/useClubMemberships'
 import { createUser, getUser } from '@/lib/services/userService'
 import { useAuthStore } from '@/store/authStore'
@@ -21,6 +24,43 @@ import { useAuthStore } from '@/store/authStore'
 function safeRedirectPath(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/matches'
   return raw
+}
+
+export const MIN_PASSWORD_LENGTH = 6
+
+const registerSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(1, 'Enter the name teammates know you by'),
+    email: z
+      .string()
+      .trim()
+      .min(1, 'Enter your email')
+      .email('Enter a valid email, like you@club.com'),
+    password: z
+      .string()
+      .min(
+        MIN_PASSWORD_LENGTH,
+        `Use at least ${MIN_PASSWORD_LENGTH} characters`
+      ),
+    confirmPassword: z.string().min(1, 'Re-enter your password'),
+    inviteCode: z.string(),
+  })
+  .refine(values => values.password === values.confirmPassword, {
+    message: "Passwords don't match",
+    path: ['confirmPassword'],
+  })
+
+type RegisterValues = z.infer<typeof registerSchema>
+
+/** `aria-describedby` / `aria-invalid` for a field and its message. */
+function describe(id: string, error?: string, hasHint = false) {
+  return {
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error || hasHint ? `${id}-message` : undefined,
+  } as const
 }
 
 export type RegisterFormProps = {
@@ -36,11 +76,23 @@ export function RegisterForm({
 }: RegisterFormProps) {
   const router = useRouter()
   const setUser = useAuthStore(state => state.setUser)
-  const [displayName, setDisplayName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [code, setCode] = useState(inviteCode?.trim() ?? '')
+  const {
+    register,
+    control,
+    handleSubmit,
+    getValues,
+    formState: { errors },
+  } = useForm<RegisterValues>({
+    resolver: zodResolver(registerSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      displayName: '',
+      email: '',
+      password: '',
+      confirmPassword: '',
+      inviteCode: inviteCode?.trim() ?? '',
+    },
+  })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -48,7 +100,7 @@ export function RegisterForm({
   const destination = safeRedirectPath(redirectTo)
 
   const finishAfterAuth = async (uid: string) => {
-    const trimmed = code.trim()
+    const trimmed = getValues('inviteCode').trim()
     if (trimmed) {
       const res = await redeemInviteAPI(trimmed)
       await afterInviteRedeemed({
@@ -65,20 +117,8 @@ export function RegisterForm({
     router.push(destination)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const onSubmit = async ({ displayName, email, password }: RegisterValues) => {
     setError('')
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters')
-      return
-    }
-
     setLoading(true)
 
     try {
@@ -139,20 +179,30 @@ export function RegisterForm({
     }
   }
 
+  const busy = loading || googleLoading
+  const inputClass = 'h-11 text-base sm:h-9 sm:text-sm'
+
   return (
-    <form onSubmit={handleSubmit} className="w-full space-y-4">
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      noValidate
+      className="w-full space-y-4"
+    >
       <div className="space-y-2">
-        <Label htmlFor="displayName">Display Name</Label>
+        <Label htmlFor="displayName">Display name</Label>
         <Input
           id="displayName"
           type="text"
-          placeholder="Enter your name"
-          value={displayName}
-          onChange={e => setDisplayName(e.target.value)}
+          {...register('displayName')}
+          {...describe('displayName', errors.displayName?.message)}
           required
-          disabled={loading || googleLoading}
-          className="h-11 text-base sm:h-9 sm:text-sm"
+          disabled={busy}
+          className={inputClass}
           autoComplete="name"
+        />
+        <FieldMessage
+          id="displayName-message"
+          error={errors.displayName?.message}
         />
       </div>
 
@@ -161,41 +211,68 @@ export function RegisterForm({
         <Input
           id="email"
           type="email"
-          placeholder="Enter your email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
+          placeholder="you@club.com"
+          {...register('email')}
+          {...describe('email', errors.email?.message)}
           required
-          disabled={loading || googleLoading}
-          className="h-11 text-base sm:h-9 sm:text-sm"
+          disabled={busy}
+          className={inputClass}
           autoComplete="email"
         />
+        <FieldMessage id="email-message" error={errors.email?.message} />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <PasswordInput
-          id="password"
-          placeholder="Enter your password"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          required
-          disabled={loading || googleLoading}
-          className="h-11 text-base sm:h-9 sm:text-sm"
-          autoComplete="new-password"
+        <Controller
+          control={control}
+          name="password"
+          rules={{ deps: ['confirmPassword'] }}
+          render={({ field }) => (
+            <PasswordInput
+              id="password"
+              name={field.name}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              {...describe('password', errors.password?.message, true)}
+              required
+              disabled={busy}
+              className={inputClass}
+              autoComplete="new-password"
+            />
+          )}
+        />
+        <FieldMessage
+          id="password-message"
+          error={errors.password?.message}
+          hint={`At least ${MIN_PASSWORD_LENGTH} characters`}
         />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="confirmPassword">Confirm Password</Label>
-        <PasswordInput
-          id="confirmPassword"
-          placeholder="Confirm your password"
-          value={confirmPassword}
-          onChange={e => setConfirmPassword(e.target.value)}
-          required
-          disabled={loading || googleLoading}
-          className="h-11 text-base sm:h-9 sm:text-sm"
-          autoComplete="new-password"
+        <Label htmlFor="confirmPassword">Confirm password</Label>
+        <Controller
+          control={control}
+          name="confirmPassword"
+          render={({ field }) => (
+            <PasswordInput
+              id="confirmPassword"
+              name={field.name}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              {...describe('confirmPassword', errors.confirmPassword?.message)}
+              required
+              disabled={busy}
+              className={inputClass}
+              autoComplete="new-password"
+            />
+          )}
+        />
+        <FieldMessage
+          id="confirmPassword-message"
+          error={errors.confirmPassword?.message}
         />
       </div>
 
@@ -204,11 +281,9 @@ export function RegisterForm({
         <Input
           id="inviteCode"
           type="text"
-          placeholder="Enter invite code"
-          value={code}
-          onChange={e => setCode(e.target.value)}
-          disabled={loading || googleLoading}
-          className="h-11 text-base sm:h-9 sm:text-sm"
+          {...register('inviteCode')}
+          disabled={busy}
+          className={inputClass}
           autoComplete="off"
         />
       </div>
@@ -221,7 +296,7 @@ export function RegisterForm({
         loading={loading}
         className="h-11 w-full text-base sm:h-9 sm:text-sm"
       >
-        Create Account
+        Create account
       </Button>
 
       <div className="my-4 flex items-center gap-3">

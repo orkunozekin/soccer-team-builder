@@ -37,7 +37,7 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: 'Soccerville',
-  description: 'Soccerville Team Builder',
+  description: 'Pickup soccer for your club: RSVP, positions, fair teams.',
   // Jersey numbers + names + position codes (e.g. "10 Joel Hawbaker ST") look
   // like street addresses to mobile Safari/Chrome data detectors.
   formatDetection: {
