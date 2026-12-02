@@ -600,6 +600,22 @@ describe('MatchDetailView', () => {
       window.sessionStorage.clear()
     })
 
+    it('treats a permission-denied read as an unavailable match', async () => {
+      getMatchMock.mockRejectedValueOnce(
+        Object.assign(new Error('denied'), { code: 'permission-denied' })
+      )
+
+      render(<MatchDetailView backLink={backLink} />)
+
+      await waitFor(() =>
+        expect(routerMock.push).toHaveBeenCalledWith(backLink.href)
+      )
+      expect(
+        screen.queryByRole('heading', { name: "Couldn't load this match" })
+      ).not.toBeInTheDocument()
+      window.sessionStorage.clear()
+    })
+
     it('says when teams and RSVPs fail instead of showing an empty pitch', async () => {
       getMatchMock.mockResolvedValue(mockMatch())
       getMatchTeamsMock.mockRejectedValueOnce(new Error('offline'))

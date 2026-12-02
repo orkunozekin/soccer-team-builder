@@ -68,6 +68,21 @@ function paramToString(
   return undefined
 }
 
+const MATCH_UNAVAILABLE_NOTICE =
+  'That match is no longer available. It may have been deleted.'
+
+/**
+ * Firestore rules deny reads of missing or other-club matches, so a
+ * permission error means "not available", not a network failure to retry.
+ */
+function isMatchUnavailableError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? (err as { code: unknown }).code
+      : null
+  return code === 'permission-denied' || code === 'not-found'
+}
+
 /**
  * Shared match detail UI used by both /matches/[matchId] and /admin/matches/[matchId].
  * Caller must ensure user is authenticated (and admin for admin route).
@@ -190,9 +205,7 @@ export function MatchDetailView({
         const expected =
           typeof expectedClubId === 'string' ? expectedClubId.trim() : ''
         if (!nextMatch || (expected && matchClub && matchClub !== expected)) {
-          setFlashNotice(
-            'That match is no longer available. It may have been deleted.'
-          )
+          setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
           router.push(backLink.href)
           return
         }
@@ -225,8 +238,13 @@ export function MatchDetailView({
           setRosterError(true)
           setLoadingMatch(false)
         }
-      } catch {
+      } catch (err) {
         if (gen !== fetchGen.current) return
+        if (isMatchUnavailableError(err)) {
+          setFlashNotice(MATCH_UNAVAILABLE_NOTICE)
+          router.push(backLink.href)
+          return
+        }
         console.error('Failed to load match')
         setLoadError(true)
       } finally {

@@ -68,7 +68,9 @@ export function ClubMatchesView({ clubId, clubSlug }: ClubMatchesViewProps) {
   const countsGen = useRef(0)
 
   useEffect(() => {
-    setNotice(consumeFlashNotice())
+    // Only ever set: Strict Mode re-runs this and the second read is empty.
+    const message = consumeFlashNotice()
+    if (message) setNotice(message)
   }, [])
 
   const canCreateMatch =
