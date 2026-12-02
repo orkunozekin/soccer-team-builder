@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { formatInTimeZone } from 'date-fns-tz'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CheckInButton } from './CheckInButton'
 import type { Match } from '@/types/match'
@@ -10,13 +11,17 @@ vi.mock('@/lib/api/client', () => ({
   checkInAPI: (...args: unknown[]) => checkInAPIMock(...args),
 }))
 
+// Kickoff 10 minutes from now, expressed in Central Time like real matches,
+// so the check-in window is open whatever the runner's timezone.
+const CT = 'America/Chicago'
 const kickoff = new Date(Date.now() + 10 * 60 * 1000)
-const pad = (n: number) => String(n).padStart(2, '0')
+const ctDay = formatInTimeZone(kickoff, CT, 'yyyy-MM-dd')
+const ctOffset = formatInTimeZone(kickoff, CT, 'xxx')
 
 const match: Match = {
   id: 'match1',
-  date: new Date(kickoff.getFullYear(), kickoff.getMonth(), kickoff.getDate()),
-  time: `${pad(kickoff.getHours())}:${pad(kickoff.getMinutes())}`,
+  date: new Date(`${ctDay}T12:00:00${ctOffset}`),
+  time: formatInTimeZone(kickoff, CT, 'HH:mm'),
   location: { name: 'Field', address: 'Field', lat: 30, lng: -97 },
   rsvpOpen: true,
   rsvpOpenAt: null,

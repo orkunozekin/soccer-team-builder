@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -270,6 +270,50 @@ describe('RSVPPositionModal', () => {
 
       await user.click(screen.getByRole('button', { name: 'Open modal' }))
       expect(screen.getByRole('button', { name: "I'm in" })).toBeDisabled()
+    })
+
+    it('returns focus to returnFocusTo when the opener is gone (profile handoff)', async () => {
+      const user = userEvent.setup()
+      function HandoffHarness() {
+        const [open, setOpen] = useState(false)
+        const [profileOpen, setProfileOpen] = useState(true)
+        const rsvpRef = useRef<HTMLButtonElement>(null)
+        return (
+          <>
+            <button ref={rsvpRef} type="button">
+              RSVP button
+            </button>
+            {profileOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false)
+                  setOpen(true)
+                }}
+              >
+                Save profile
+              </button>
+            )}
+            <RSVPPositionModal
+              open={open}
+              onOpenChange={setOpen}
+              defaultPosition="ST"
+              onConfirm={vi.fn()}
+              returnFocusTo={rsvpRef}
+            />
+          </>
+        )
+      }
+      render(<HandoffHarness />)
+
+      await user.click(screen.getByRole('button', { name: 'Save profile' }))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'RSVP button' })
+        ).toHaveFocus()
+      )
     })
   })
 })

@@ -144,8 +144,12 @@ export function RSVPButton({
     } finally {
       setLoading(false)
     }
+    // Don't hold the modal's confirm promise open while teams refresh: a
+    // slow refresh would let that stale promise close a newer modal.
     if (regenerated && onTeamsRegenerated) {
-      await onTeamsRegenerated()
+      void Promise.resolve(onTeamsRegenerated()).catch(err =>
+        console.error('Failed to refresh teams after RSVP', err)
+      )
     }
     return true
   }
@@ -282,6 +286,7 @@ export function RSVPButton({
         onOpenChange={setPositionModalOpen}
         defaultPosition={userData?.position ?? null}
         onConfirm={pos => submitConfirmRSVP(pos)}
+        returnFocusTo={rsvpButtonRef}
         loading={loading}
         error={modalError}
         goalkeeperCount={goalkeeperCount}

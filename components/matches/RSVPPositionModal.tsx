@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { PositionSelector } from '@/components/profile/PositionSelector'
 import {
   type SkillAnswersDraft,
@@ -45,6 +45,11 @@ interface RSVPPositionModalProps {
   skillStep?: SkillStepMode
   /** Shown on the skill step, e.g. when saving the answers failed. */
   skillError?: string | null
+  /**
+   * Where focus goes when the modal closes. Needed when the element that
+   * opened it is gone by then (e.g. the profile modal's Save button).
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>
 }
 
 export type SkillStepMode = 'none' | 'checking' | 'required'
@@ -78,6 +83,7 @@ export function RSVPPositionModal({
   error = null,
   skillStep = 'none',
   skillError = null,
+  returnFocusTo,
 }: RSVPPositionModalProps) {
   const [position, setPosition] = useState<string | null>(defaultPosition)
   const [step, setStep] = useState<Step>('position')
@@ -131,7 +137,10 @@ export function RSVPPositionModal({
           primaryActionRef.current?.focus()
         }}
         onCloseAutoFocus={e => {
-          const target = returnFocusRef.current
+          const opener = returnFocusRef.current
+          const target =
+            returnFocusTo?.current ??
+            (opener && opener !== document.body ? opener : null)
           if (target?.isConnected) {
             e.preventDefault()
             target.focus()
