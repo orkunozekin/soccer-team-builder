@@ -1,7 +1,7 @@
 'use client'
 
 import { PitchSurface } from './PitchSurface'
-import { PlayerMarker } from './PlayerMarker'
+import { type MarkerLineupProps, PlayerMarker } from './PlayerMarker'
 import type { PlayerOnPitch } from '@/lib/utils/pitchLayout'
 import { Team } from '@/types/team'
 
@@ -12,7 +12,8 @@ interface DualTeamPitchViewProps {
   playersBottom: PlayerOnPitch[]
   isMobile: boolean
   isAdmin: boolean
-  onPlayerClick?: (userId: string, teamId: string | null) => void
+  /** Admin lineup edit mode for the markers. */
+  lineup?: MarkerLineupProps
   currentUserId?: string | null
 }
 
@@ -27,7 +28,7 @@ export function DualTeamPitchView({
   playersBottom,
   isMobile,
   isAdmin,
-  onPlayerClick,
+  lineup,
   currentUserId = null,
 }: DualTeamPitchViewProps) {
   // IFAB vertical pitch: width/length = 68/105 (goals top & bottom).
@@ -37,7 +38,7 @@ export function DualTeamPitchView({
   return (
     // pb reserves layout space so bottom-edge name labels can overflow the
     // grass without colliding with the next section.
-    <div className="relative w-full pb-5 animate-in fade-in-0 duration-300">
+    <div className="relative w-full pb-5 duration-300 animate-in fade-in-0">
       <div className="relative w-full" style={{ aspectRatio }}>
         <div className="relative h-full w-full overflow-visible">
           <PitchSurface />
@@ -49,7 +50,7 @@ export function DualTeamPitchView({
               team={teamTop}
               isMobile={isMobile}
               isAdmin={isAdmin}
-              onPlayerClick={onPlayerClick}
+              lineup={lineup}
               isCurrentUser={currentUserId === user.uid}
             />
           ))}
@@ -61,7 +62,7 @@ export function DualTeamPitchView({
               team={teamBottom}
               isMobile={isMobile}
               isAdmin={isAdmin}
-              onPlayerClick={onPlayerClick}
+              lineup={lineup}
               isCurrentUser={currentUserId === user.uid}
             />
           ))}

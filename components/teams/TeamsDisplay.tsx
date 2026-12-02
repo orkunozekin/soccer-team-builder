@@ -1,23 +1,34 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  type CollisionDetection,
   DndContext,
-  DragOverlay,
   type DragEndEvent,
+  DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  rectIntersection,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
 import {
+  CheckInStatusLegend,
+  type DragData,
   DroppableTeamCard,
   PlayerTile,
-  CheckInStatusLegend,
+  type SwapDropData,
+  type TeamCardLineupProps,
 } from './DroppableTeamCard'
 import { FormationSelect } from './FormationSelect'
+import { LineupTargetBar, shortName } from './LineupTargetBar'
+import { type MarkerLineupProps, playerAriaLabel } from './PlayerMarker'
 import { SoccerPitch } from './SoccerPitch'
+import { type UndoEntry, UndoSnackbar } from './UndoSnackbar'
+import { useLineupEditor } from './useLineupEditor'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,27 +39,34 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   cancelRSVPAPI,
-  hostCheckInAllAPI,
   hostCheckInAPI,
+  hostCheckInAllAPI,
   transferPlayerAPI,
 } from '@/lib/api/client'
 import { useFeatureFlag } from '@/lib/flags/useFeatureFlag'
-import { cn } from '@/lib/utils'
 import {
+  type LineupChange,
+  applyLineupChange,
+  inverseLineupChange,
+  previewLineupChange,
+  revalidateLineupChange,
+  teamLabel,
+} from '@/lib/lineup/lineupEditor'
+import { useClubSkillRatings } from '@/lib/skill/useClubSkillRatings'
+import {
+  type AttendanceLabel,
   getAttendanceLabel,
   hasCheckInWindowStarted,
   isCheckInWindowEnded,
-  type AttendanceLabel,
 } from '@/lib/utils/checkIn'
+import { useMatchStore } from '@/store/matchStore'
 import { RSVP } from '@/types/rsvp'
 import { Team } from '@/types/team'
 import { User } from '@/types/user'
-import { useMatchStore } from '@/store/matchStore'
 
-type DragData = { playerId: string; fromTeamId: string }
 type TeamsViewMode = 'pitch' | 'list'
 
 interface TeamsDisplayProps {
@@ -71,28 +89,15 @@ interface TeamsDisplayProps {
   selectedFormation?: string | null
 }
 
-function movePlayerBetweenTeams(
-  teams: Team[],
-  playerId: string,
-  fromTeamId: string,
-  toTeamId: string
-): Team[] {
-  return teams.map(team => {
-    if (team.id === fromTeamId) {
-      return {
-        ...team,
-        playerIds: team.playerIds.filter(id => id !== playerId),
-      }
-    }
-    if (team.id === toTeamId) {
-      if (team.playerIds.includes(playerId)) return team
-      return {
-        ...team,
-        playerIds: [...team.playerIds, playerId],
-      }
-    }
-    return team
-  })
+const errorMessage = (err: unknown, fallback: string) =>
+  err instanceof Error && err.message ? err.message : fallback
+
+/** Prefer a player row (swap) over the team card (move) it sits in. */
+const preferSwapTargets: CollisionDetection = args => {
+  const hits = pointerWithin(args)
+  const collisions = hits.length > 0 ? hits : rectIntersection(args)
+  const swap = collisions.find(c => String(c.id).startsWith('swap:'))
+  return swap ? [swap] : collisions
 }
 
 export function TeamsDisplay({
@@ -110,8 +115,12 @@ export function TeamsDisplay({
   selectedFormation = null,
 }: TeamsDisplayProps) {
   const showPitchFlag = useFeatureFlag('pitch-lineup-view')
-  const dndEnabled = Boolean(isAdmin && matchId && onTeamsChanged)
-  const { updateRSVPAttendance, bulkUpdateRSVPAttendance } = useMatchStore()
+  const skillBalancedTeams = useFeatureFlag('skill-balanced-teams')
+  const canEditLineup = Boolean(isAdmin && matchId && onTeamsChanged)
+  const { updateRSVPAttendance, bulkUpdateRSVPAttendance, currentMatch } =
+    useMatchStore()
+  const [editing, setEditing] = useState(false)
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null)
   const [pageIndex, setPageIndex] = useState(0)
   const [viewMode, setViewMode] = useState<TeamsViewMode>('pitch')
   const [transferError, setTransferError] = useState('')
@@ -130,9 +139,14 @@ export function TeamsDisplay({
   } | null>(null)
   const [cancelling, setCancelling] = useState(false)
 
+  // Bumped whenever server teams arrive, so a late rollback can't clobber them.
+  const teamsGenRef = useRef(0)
   useEffect(() => {
+    teamsGenRef.current++
     setLocalTeams(teams)
   }, [teams])
+  const localTeamsRef = useRef(localTeams)
+  localTeamsRef.current = localTeams
 
   // When the flag turns on, show pitch by default (List remains available for DnD).
   useEffect(() => {
@@ -179,9 +193,7 @@ export function TeamsDisplay({
         })
         onTeamsChanged?.()
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Failed to update check-in'
-        setTransferError(message)
+        setTransferError(errorMessage(err, 'Failed to update check-in'))
       } finally {
         setHostCheckInBusy(null)
       }
@@ -205,14 +217,60 @@ export function TeamsDisplay({
         }))
       )
       onTeamsChanged?.()
+      const marked = res.updated
+      if (marked.length > 0) {
+        setUndoEntry({
+          id: Date.now(),
+          message: `Marked ${marked.length} present`,
+          undo: () => void undoMarkAllPresent(marked),
+        })
+      }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to mark everyone present'
-      setTransferError(message)
+      setTransferError(errorMessage(err, 'Failed to mark everyone present'))
     } finally {
       setMarkAllPresentBusy(false)
     }
+    // undoMarkAllPresent is stable for a given matchId (declared below).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId, markAllPresentBusy, bulkUpdateRSVPAttendance, onTeamsChanged])
+
+  /** Clears the host check-ins that "Mark all present" just added. */
+  const undoMarkAllPresent = useCallback(
+    async (marked: Array<{ rsvpId: string; userId: string }>) => {
+      if (!matchId) return
+      setUndoEntry(null)
+      setMarkAllPresentBusy(true)
+      setTransferError('')
+      try {
+        const results = await Promise.allSettled(
+          marked.map(item => hostCheckInAPI(matchId, item.userId, false))
+        )
+        let failed = 0
+        results.forEach(result => {
+          if (result.status === 'rejected') {
+            failed++
+            return
+          }
+          updateRSVPAttendance(result.value.rsvpId, {
+            attended: null,
+            checkedInAt: null,
+            checkInMethod: null,
+          })
+        })
+        if (failed > 0) {
+          setTransferError(
+            `Couldn't undo check-in for ${failed} ${
+              failed === 1 ? 'player' : 'players'
+            }. Try clearing them from the player menu.`
+          )
+        }
+        onTeamsChanged?.()
+      } finally {
+        setMarkAllPresentBusy(false)
+      }
+    },
+    [matchId, updateRSVPAttendance, onTeamsChanged]
+  )
 
   const onRequestCancelRSVP = useCallback(
     (userId: string, displayName: string) => {
@@ -235,8 +293,8 @@ export function TeamsDisplay({
       await cancelRSVPAPI(rsvp.id)
       setPendingCancel(null)
       onTeamsChanged?.()
-    } catch {
-      setTransferError('Failed to cancel RSVP')
+    } catch (err) {
+      setTransferError(errorMessage(err, 'Failed to cancel RSVP'))
     } finally {
       setCancelling(false)
     }
@@ -274,9 +332,148 @@ export function TeamsDisplay({
     return map
   }, [users])
 
+  const editMode = canEditLineup && editing && teamsSorted.length >= 2
+  const editor = useLineupEditor(teamsSorted, editMode)
+
+  // Ratings are admin-only: editMode requires isAdmin, and the hook skips
+  // loading when given null.
+  const ratingClubId =
+    editMode && skillBalancedTeams && currentMatch?.id === matchId
+      ? (currentMatch?.clubId ?? null)
+      : null
+  const clubRatings = useClubSkillRatings(ratingClubId)
+  const ratings = clubRatings.status === 'loaded' ? clubRatings.ratings : null
+
+  const preview = useMemo(
+    () =>
+      editor.pending
+        ? previewLineupChange(
+            teamsSorted,
+            editor.pending,
+            id => usersById.get(id)?.position,
+            ratings
+          )
+        : null,
+    [editor.pending, teamsSorted, usersById, ratings]
+  )
+
+  const nameOf = useCallback(
+    (playerId: string) => shortName(usersById.get(playerId)),
+    [usersById]
+  )
+
+  const describeChange = useCallback(
+    (change: LineupChange) => {
+      if (change.type === 'swap') {
+        return `Swapped ${nameOf(change.playerId)} and ${nameOf(change.swapWithPlayerId)}`
+      }
+      const to = localTeamsRef.current.find(t => t.id === change.toTeamId)
+      return `Moved ${nameOf(change.playerId)} to ${to ? teamLabel(to) : 'another team'}`
+    },
+    [nameOf]
+  )
+
+  /** Optimistic apply, then the transfer API; rolls back on failure. */
+  const commitLineupChange = useCallback(
+    async (change: LineupChange): Promise<boolean> => {
+      if (!matchId) return false
+      const gen = teamsGenRef.current
+      setLocalTeams(current => applyLineupChange(current, change))
+      setTransferError('')
+      setTransferring(change.playerId)
+      try {
+        await transferPlayerAPI(
+          matchId,
+          change.playerId,
+          change.toTeamId,
+          change.fromTeamId,
+          false,
+          change.type === 'swap' ? change.swapWithPlayerId : undefined
+        )
+        onTeamsChanged?.()
+        return true
+      } catch (err) {
+        if (gen === teamsGenRef.current) {
+          setLocalTeams(current =>
+            applyLineupChange(current, inverseLineupChange(change))
+          )
+        }
+        setTransferError(errorMessage(err, 'Failed to transfer player'))
+        return false
+      } finally {
+        setTransferring(null)
+      }
+    },
+    [matchId, onTeamsChanged]
+  )
+
+  const undoLineupChange = useCallback(
+    async (change: LineupChange) => {
+      setUndoEntry(null)
+      const inverse = inverseLineupChange(change)
+      const plan = revalidateLineupChange(localTeamsRef.current, inverse)
+      if (!plan.ok) {
+        const from = localTeamsRef.current.find(t => t.id === inverse.toTeamId)
+        setTransferError(
+          plan.reason === 'team-full' && from
+            ? `Can't undo: ${teamLabel(from)} is full now. Swap instead.`
+            : "Can't undo: the lineup changed since."
+        )
+        return
+      }
+      await commitLineupChange(inverse)
+    },
+    [commitLineupChange]
+  )
+
+  const confirmPending = useCallback(async () => {
+    const change = editor.pending
+    if (!change || transferring) return
+    editor.cancel()
+    const ok = await commitLineupChange(change)
+    if (ok) {
+      setUndoEntry({
+        id: Date.now(),
+        message: describeChange(change),
+        undo: () => void undoLineupChange(change),
+      })
+    }
+  }, [
+    editor,
+    transferring,
+    commitLineupChange,
+    describeChange,
+    undoLineupChange,
+  ])
+
+  const dismissUndo = useCallback(() => setUndoEntry(null), [])
+
+  const busy = transferring != null
+  const markerLineup: MarkerLineupProps | undefined = editMode
+    ? {
+        selectedPlayerId: editor.selection?.playerId ?? null,
+        selectedTeamId: editor.selection?.teamId ?? null,
+        disabled: busy,
+        onTapPlayer: editor.tapPlayer,
+      }
+    : undefined
+  const cardLineup: TeamCardLineupProps | undefined = editMode
+    ? {
+        selectedPlayerId: editor.selection?.playerId ?? null,
+        selectedTeamId: editor.selection?.teamId ?? null,
+        busy,
+        onTapPlayer: editor.tapPlayer,
+        onTapTeam: editor.tapTeam,
+        playerLabel: playerAriaLabel,
+      }
+    : undefined
+
+  // Mouse and touch are separate so a long-press on the handle drags while a
+  // normal swipe still scrolls the page.
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 },
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 6 },
     }),
     useSensor(KeyboardSensor)
   )
@@ -304,50 +501,34 @@ export function TeamsDisplay({
     setActiveDrag(null)
   }
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  // Drag is a shortcut into the same flow as tap-then-tap: dropping on a
+  // player proposes a swap, dropping on a team proposes a move, and both go
+  // through the preview.
+  const handleDragEnd = (event: DragEndEvent) => {
     setActiveDrag(null)
     const { active, over } = event
-    if (!dndEnabled || !matchId || !over || over.id === active.id) return
-
+    if (!editMode || !over || busy) return
     const data = active.data.current as DragData | undefined
-    if (!data?.playerId || !data?.fromTeamId) return
+    if (!data?.playerId || !data.fromTeamId) return
+    const swapTarget = over.data.current as SwapDropData | undefined
+    const targetTeamId =
+      swapTarget?.kind === 'swap' ? swapTarget.teamId : String(over.id)
 
-    const targetTeamId = String(over.id)
-    if (data.fromTeamId === targetTeamId) return
-
-    const previousTeams = localTeams
-    const nextTeams = movePlayerBetweenTeams(
-      localTeams,
-      data.playerId,
-      data.fromTeamId,
-      targetTeamId
-    )
-    setLocalTeams(nextTeams)
-    setTransferError('')
-    setTransferring(data.playerId)
-    try {
-      await transferPlayerAPI(
-        matchId,
-        data.playerId,
-        targetTeamId,
-        data.fromTeamId,
-        false
-      )
-      onTeamsChanged?.()
-    } catch {
-      setLocalTeams(previousTeams)
-      setTransferError('Failed to transfer player')
-    } finally {
-      setTransferring(null)
+    editor.cancel()
+    if (targetTeamId === data.fromTeamId) return
+    editor.tapPlayer(data.playerId, data.fromTeamId)
+    if (swapTarget?.kind === 'swap') {
+      editor.tapPlayer(swapTarget.playerId, swapTarget.teamId)
+    } else {
+      editor.tapTeam(targetTeamId)
     }
   }
 
   const listContent = (
     <div
-      className={cn(
-        'grid min-w-0 gap-4',
-        visibleTeams.length > 1 && 'sm:grid-cols-2'
-      )}
+      // Side by side only when each card gets ~17rem; the teams column is
+      // narrow next to the match details on desktop.
+      className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4"
     >
       {visibleTeams.map(team => {
         const teamUsers = team.playerIds
@@ -359,8 +540,8 @@ export function TeamsDisplay({
             <DroppableTeamCard
               team={team}
               teamUsers={teamUsers}
-              dndEnabled={dndEnabled}
               transferring={transferring}
+              lineup={cardLineup}
               currentUserId={currentUserId}
               isAdmin={isAdmin}
               attendanceByUserId={attendanceByUserId}
@@ -412,7 +593,7 @@ export function TeamsDisplay({
                 handleConfirmCancelRSVP()
               }}
               disabled={cancelling}
-              className="bg-red-600 text-white hover:bg-red-700 focus:ring-red-600"
+              className={buttonVariants({ variant: 'destructive' })}
             >
               {cancelling ? 'Cancelling…' : 'Cancel RSVP'}
             </AlertDialogAction>
@@ -438,6 +619,18 @@ export function TeamsDisplay({
                 </Button>
               ))
             : null}
+          {canEditLineup && teamsSorted.length >= 2 ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9"
+              variant={editMode ? 'default' : 'outline'}
+              aria-pressed={editMode}
+              onClick={() => setEditing(on => !on)}
+            >
+              {editMode ? 'Done editing' : 'Edit lineup'}
+            </Button>
+          ) : null}
           {showMarkAllPresent ? (
             <Button
               size="sm"
@@ -497,7 +690,10 @@ export function TeamsDisplay({
       ) : null}
 
       {transferError && (
-        <div className="rounded-md border border-danger-wash/60 bg-alert-bg/40 p-3 text-sm font-medium text-alert-text">
+        <div
+          role="alert"
+          className="rounded-md border border-danger-wash/60 bg-alert-bg/40 p-3 text-sm font-medium text-alert-text"
+        >
           {transferError}
         </div>
       )}
@@ -509,10 +705,12 @@ export function TeamsDisplay({
           matchRSVPs={matchRSVPs}
           isAdmin={isAdmin}
           currentUserId={currentUserId}
+          lineup={markerLineup}
         />
       ) : (
         <DndContext
           sensors={sensors}
+          collisionDetection={preferSwapTargets}
           onDragStart={handleDragStart}
           onDragCancel={handleDragCancel}
           onDragEnd={handleDragEnd}
@@ -533,6 +731,33 @@ export function TeamsDisplay({
           </DragOverlay>
         </DndContext>
       )}
+
+      {(editMode && editor.selection) || undoEntry ? (
+        <div className="sticky bottom-0 z-30 space-y-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+          {undoEntry ? (
+            <UndoSnackbar
+              entry={undoEntry}
+              busy={busy || markAllPresentBusy}
+              onDismiss={dismissUndo}
+            />
+          ) : null}
+          {editMode && editor.selection ? (
+            <LineupTargetBar
+              teams={teamsSorted}
+              usersById={usersById}
+              selection={editor.selection}
+              pending={editor.pending}
+              preview={preview}
+              notice={editor.notice}
+              busy={busy}
+              onTapTeam={editor.tapTeam}
+              onBack={editor.back}
+              onCancel={editor.cancel}
+              onConfirm={() => void confirmPending()}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

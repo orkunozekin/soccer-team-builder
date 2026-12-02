@@ -31,7 +31,7 @@ export function BenchList({ playerIds, users }: BenchListProps) {
         <div className="space-y-2">
           {benchUsers.map(user => (
             <div key={user.uid} className="flex items-center gap-2 text-sm">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-500 text-xs font-bold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-fog text-xs font-bold text-ink">
                 {formatJerseyDisplay(user.jerseyNumber)}
               </span>
               <span>{user.displayName}</span>

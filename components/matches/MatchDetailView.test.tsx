@@ -124,10 +124,6 @@ vi.mock('@/components/admin/ImpersonateRSVP', () => ({
   ImpersonateRSVP: () => <div>ImpersonateRSVPMock</div>,
 }))
 
-vi.mock('@/components/admin/PlayerTransfer', () => ({
-  PlayerTransfer: () => <div>PlayerTransferMock</div>,
-}))
-
 vi.mock('@/components/admin/RebalanceTeamsButton', () => ({
   RebalanceTeamsButton: ({
     onSkillBalanced,
@@ -295,9 +291,6 @@ describe('MatchDetailView', () => {
     expect(screen.getByText('EditMatchCardMock')).toBeInTheDocument()
     expect(screen.getByText('ImpersonateRSVPMock')).toBeInTheDocument()
     expect(screen.getByText('TeamsDisplayMock:1')).toBeInTheDocument()
-    await waitFor(() => {
-      expect(screen.getByText('PlayerTransferMock')).toBeInTheDocument()
-    })
   })
 
   it('keeps pitch roster placeholders when profile fetch never resolves', async () => {

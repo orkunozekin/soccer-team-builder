@@ -1,7 +1,7 @@
 'use client'
 
 import { PitchSurface } from './PitchSurface'
-import { PlayerMarker } from './PlayerMarker'
+import { type MarkerLineupProps, PlayerMarker } from './PlayerMarker'
 import type { PlayerOnPitch } from '@/lib/utils/pitchLayout'
 import { Team } from '@/types/team'
 
@@ -10,7 +10,8 @@ interface SinglePitchViewProps {
   players: PlayerOnPitch[]
   isMobile: boolean
   isAdmin: boolean
-  onPlayerClick?: (userId: string, teamId: string | null) => void
+  /** Admin lineup edit mode for the markers. */
+  lineup?: MarkerLineupProps
   flipX?: boolean
   flipY?: boolean
   currentUserId?: string | null
@@ -21,7 +22,7 @@ export function SinglePitchView({
   players,
   isMobile,
   isAdmin,
-  onPlayerClick,
+  lineup,
   flipX = false,
   flipY = false,
   currentUserId = null,
@@ -40,7 +41,7 @@ export function SinglePitchView({
   return (
     // pb reserves layout space so bottom-edge name labels can overflow the
     // grass without colliding with the next section.
-    <div className="relative w-full pb-5 animate-in fade-in-0 duration-300">
+    <div className="relative w-full pb-5 duration-300 animate-in fade-in-0">
       <div
         className="relative w-full"
         style={{
@@ -59,7 +60,7 @@ export function SinglePitchView({
               team={team}
               isMobile={isMobile}
               isAdmin={isAdmin}
-              onPlayerClick={onPlayerClick}
+              lineup={lineup}
               counterFlipX={flipX}
               counterFlipY={flipY}
               isCurrentUser={currentUserId === user.uid}
