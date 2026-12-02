@@ -336,3 +336,17 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Gap:** The lineup editor planned a move when the target team had room, showed a preview, then sent the saved plan on Confirm. A refetch in between could fill the target, so Confirm sent a one-way move into a full team and the server silently cascaded another player. Separately, the bulk "Mark all present" Undo could overlap a single check-in for the same RSVP, and its late clear could erase the newer choice.
 - **Going forward:** A confirm step re-validates its plan against the latest state (on every data change and again at click time) and closes with an explanation when it no longer applies. Bulk and single writes to the same records never run at the same time; disable each while the other is in flight.
 - **Pointers:** `lib/lineup/lineupEditor.ts` (`revalidate` action, `revalidateLineupChange`), `components/teams/TeamsDisplay.tsx` (`confirmPending`, `checkInGuard`)
+
+### 2026-12-02 — CSS `order` doesn't change reading order
+
+- **Source:** PR #154 · Greptile
+- **Gap:** To show admin tools below the teams on phones, the match page used `order-last` on the admin block while it still came before the teams in the DOM. It looked right, but keyboard focus and screen readers still reached the admin forms first.
+- **Going forward:** Reorder content for small screens by moving it in the DOM, then place it for larger screens with grid `col-start` / `row-start` classes. Use `order-*` only when visual and reading order may legitimately differ. Assert DOM order in the test (`compareDocumentPosition`).
+- **Pointers:** `components/matches/MatchDetailView.tsx` (admin tools accordion)
+
+### 2026-12-02 — Background refreshes must handle "gone" like the first load
+
+- **Source:** PR #154 · Greptile
+- **Gap:** The new focus refetch on the match page ignored a `null` match (deleted while the tab was away) and kept the old match, marked "Updated just now". The initial load already redirected for missing or permission-denied matches; the refresh path didn't share that branch.
+- **Going forward:** When adding a refetch path (focus, retry, post-mutation), route not-found / permission-denied results through the same handler as the first load, before writing data or freshness timestamps.
+- **Pointers:** `components/matches/MatchDetailView.tsx` (`leaveUnavailableMatch`, `isMatchUnavailableError`)
