@@ -32,13 +32,14 @@ export function NextMatchHero({
     : null
   const cta = myRsvp ? 'View' : match.rsvpOpen ? 'RSVP' : 'Details'
   const fill = rsvpCount !== undefined ? getRosterFill(rsvpCount) : null
+  const headcount = fill ? ` ${fill.confirmed} of ${fill.capacity} in.` : ''
 
   const body = (
     <article
       className={cn(
         'relative isolate flex flex-col gap-5 overflow-hidden rounded-3xl p-5 sm:p-7',
         live
-          ? 'bg-red-50 text-white'
+          ? 'bg-primary text-primary-foreground'
           : 'border border-border bg-card text-chalk'
       )}
     >
@@ -107,7 +108,7 @@ export function NextMatchHero({
           )}
         >
           {cta}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-4 w-4 transition-transform duration-200 motion-safe:group-hover:translate-x-0.5" />
         </span>
       </div>
     </article>
@@ -116,8 +117,8 @@ export function NextMatchHero({
   return (
     <Link
       href={href}
-      aria-label={`Next up: ${format(matchDate, 'EEEE, MMM d')} at ${format(matchDate, 'h:mm a')}${locationName ? `, ${locationName}` : ''}. ${status.label}. ${cta}`}
-      className="block rounded-3xl outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+      aria-label={`Next up: ${format(matchDate, 'EEEE, MMM d')} at ${format(matchDate, 'h:mm a')}${locationName ? `, ${locationName}` : ''}. ${status.label}.${headcount} ${cta}`}
+      className="group block rounded-3xl outline-none transition-[transform,box-shadow] duration-200 hover:shadow-lg hover:shadow-elevation focus-visible:ring-2 focus-visible:ring-ring motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.99]"
     >
       {body}
     </Link>
