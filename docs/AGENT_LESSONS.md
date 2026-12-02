@@ -38,6 +38,21 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 
 <!-- Append newest entries at the top of this section. -->
 
+### 2026-12-02 — Programmatic dialogs must restore focus to a live element
+
+- **Source:** PR #152 · Greptile
+- **Gap:** Radix `Dialog` returns focus only to a `DialogTrigger`. The RSVP position modal is opened from state, so it remembered `document.activeElement` instead; when the profile modal's Save button unmounted first, that was `<body>`, and closing dropped keyboard users at the top of the page. A slow team refresh also kept the modal's confirm promise alive long enough to close a newer modal.
+- **Going forward:** For dialogs opened without a trigger, pass an explicit return-focus ref (the control the user started from) and use it in `onCloseAutoFocus`; never fall back to `body`. Finish a dialog's confirm promise when the mutation succeeds and run follow-up refreshes outside it. Test the handoff path, not just open/Escape from a button.
+- **Pointers:** `components/matches/RSVPPositionModal.tsx` (`returnFocusTo`), `components/matches/RSVPButton.tsx` (`rsvpButtonRef`)
+- **Promoted:** AGENT_CONTEXT.md → §3 React / Next.js (overlays)
+
+### 2026-12-02 — Date-dependent tests must not assume the runner's timezone
+
+- **Source:** PR #152 · Greptile
+- **Gap:** New tests built match dates with local `new Date(y, m, d)` and expected Central Time copy. They passed on a Chicago laptop and failed on the UTC CI runner, because match kickoff is resolved in CT (`getMatchStart`) and displayed in the viewer's zone.
+- **Going forward:** Build fixtures from an explicit instant (ISO with offset, or `formatInTimeZone(…, 'America/Chicago', …)`), derive expected display strings from that instant, and run new date tests with `TZ=UTC` locally before pushing.
+- **Pointers:** `components/matches/RSVPSuccessCelebration.test.tsx`, `components/matches/CheckInButton.test.tsx`, `lib/utils/rsvpScheduler.ts`
+
 ### 2026-10-26 — Permission recovery tests must cross the real cache boundary
 
 - **Source:** PR #117 · Greptile
@@ -316,3 +331,9 @@ Skip: one-off typos, formatting already covered by Prettier/ESLint, and PR-speci
 - **Pointers:** `lib/hooks/useClubWorkspace.ts` (`switchClub`), `components/layout/ClubContextSwitcher.tsx`, `components/layout/AppShell.test.tsx`
 - **Promoted:** AGENT_CONTEXT.md → §3 Async state, races, and transactions (generation guards)
 
+### 2026-12-02 — Put reduced-motion handling in the primitive
+
+- **Source:** PR #150 · Greptile
+- **Gap:** A new `ProfileFormSkeleton` used `Skeleton`, which always added `animate-pulse`. Earlier callers had each added `motion-reduce:animate-none` themselves, so any new caller that forgot it kept pulsing for users who asked for reduced motion.
+- **Going forward:** When a shared primitive animates (pulse, press scale, transitions), add the `motion-reduce:` override in the primitive itself, not at each call site.
+- **Pointers:** `components/ui/skeleton.tsx`, `components/ui/button.tsx`

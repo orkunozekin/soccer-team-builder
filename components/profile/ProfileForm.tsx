@@ -5,6 +5,7 @@ import { PositionSelector } from '@/components/profile/PositionSelector'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { updateProfileAPI } from '@/lib/api/client'
 import { useAuthStore } from '@/store/authStore'
@@ -14,14 +15,25 @@ export function ProfileForm() {
   const { user, userData } = useAuth()
 
   if (!userData) {
-    return (
-      <div className="text-center text-muted-foreground">
-        Loading profile...
-      </div>
-    )
+    return <ProfileFormSkeleton />
   }
 
   return <ProfileFormInner user={user!} userData={userData} />
+}
+
+function ProfileFormSkeleton() {
+  return (
+    <div className="w-full space-y-6" role="status" aria-busy="true">
+      <span className="sr-only">Loading profile…</span>
+      {[0, 1, 2].map(i => (
+        <div key={i} className="space-y-1.5" aria-hidden>
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-11 w-full rounded-lg" />
+        </div>
+      ))}
+      <Skeleton className="h-11 w-full rounded-lg" aria-hidden />
+    </div>
+  )
 }
 
 function ProfileFormInner({
@@ -139,13 +151,13 @@ function ProfileFormInner({
   const formLabelClass =
     'text-base font-semibold text-foreground tracking-tight'
   const inputClass =
-    'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground border-input bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring'
+    'h-11 rounded-lg text-sm text-foreground placeholder:text-muted-foreground bg-muted/50'
 
   return (
     <form onSubmit={handleSubmit} className="w-full space-y-6">
       <div className="space-y-1.5">
         <Label htmlFor="displayName" className={formLabelClass}>
-          Display Name
+          Display name
         </Label>
         <Input
           id="displayName"
@@ -162,7 +174,7 @@ function ProfileFormInner({
 
       <div className="space-y-1.5">
         <Label htmlFor="jerseyNumber" className={formLabelClass}>
-          Jersey Number
+          Jersey number
         </Label>
         <Input
           id="jerseyNumber"
@@ -201,7 +213,7 @@ function ProfileFormInner({
           disabled={!hasChanges}
           className="h-11 w-full rounded-lg text-base font-semibold shadow-sm"
         >
-          Update Profile
+          Update profile
         </Button>
       </div>
     </form>

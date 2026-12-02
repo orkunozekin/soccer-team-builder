@@ -38,10 +38,10 @@ function attendanceLabel(rsvp: RSVP, match: HistoryMatch | null): HistoryLabel {
 
 function badgeClassName(label: HistoryLabel): string {
   if (label === 'Present') {
-    return 'border-transparent bg-emerald-600 text-white hover:bg-emerald-600'
+    return 'border-success-line bg-success-deep text-success hover:bg-success-deep'
   }
   if (label === 'No-show') {
-    return 'border-transparent bg-red-600 text-white hover:bg-red-600'
+    return 'border-danger-wash bg-alert-bg text-danger hover:bg-alert-bg'
   }
   return ''
 }

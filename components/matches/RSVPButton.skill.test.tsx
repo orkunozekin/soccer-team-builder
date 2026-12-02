@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RSVPButton } from './RSVPButton'
@@ -113,7 +113,7 @@ describe('RSVPButton with skill-balanced-teams on', () => {
 
       await openModal(user)
       expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
-      await user.click(screen.getByRole('button', { name: 'Confirm RSVP' }))
+      await user.click(screen.getByRole('button', { name: "I'm in · ST" }))
 
       expect(confirmRSVPAPIMock).toHaveBeenCalledWith('match1', 'ST')
       expect(getSkillMock).not.toHaveBeenCalled()
@@ -121,4 +121,24 @@ describe('RSVPButton with skill-balanced-teams on', () => {
       expect(screen.queryByText('Your game')).toBeNull()
     }
   )
+
+  it('closes the modal before teams finish regenerating and returns focus', async () => {
+    const user = userEvent.setup()
+    flagMock.mockReturnValue(false)
+    confirmRSVPAPIMock.mockResolvedValue({
+      rsvpId: 'r1',
+      regenerated: true,
+      position: 'ST',
+    })
+    const onTeamsRegenerated = vi.fn(() => new Promise<void>(() => {}))
+    render(<RSVPButton match={match} onTeamsRegenerated={onTeamsRegenerated} />)
+
+    const trigger = screen.getByRole('button', { name: /i'm in/i })
+    await openModal(user)
+    await user.keyboard('{Enter}')
+
+    expect(onTeamsRegenerated).toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
 })

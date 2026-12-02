@@ -75,7 +75,7 @@ export function CategoryChart({ stats }: { stats: AuditStats }) {
                   tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
-                  className="fill-zinc-500"
+                  className="fill-fog"
                 />
                 <YAxis
                   type="category"
@@ -84,7 +84,7 @@ export function CategoryChart({ stats }: { stats: AuditStats }) {
                   tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
-                  className="fill-zinc-500"
+                  className="fill-fog"
                 />
                 <Tooltip
                   content={<CategoryTooltip />}

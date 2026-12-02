@@ -19,8 +19,7 @@ vi.mock('@/lib/firebase/auth', () => ({
 }))
 
 vi.mock('@/lib/api/client', () => ({
-  recordAuditEventAPI: (...args: unknown[]) =>
-    recordAuditEventAPIMock(...args),
+  recordAuditEventAPI: (...args: unknown[]) => recordAuditEventAPIMock(...args),
 }))
 
 describe('PasswordUpdateForm', () => {
@@ -52,9 +51,9 @@ describe('PasswordUpdateForm', () => {
 
     render(<PasswordUpdateForm />)
 
-    await user.type(screen.getByLabelText('Current Password'), 'oldpass1')
-    await user.type(screen.getByLabelText('New Password'), 'newpass1')
-    await user.type(screen.getByLabelText('Confirm New Password'), 'newpass2')
+    await user.type(screen.getByLabelText('Current password'), 'oldpass1')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText('Confirm new password'), 'newpass2')
     await user.click(screen.getByRole('button', { name: /Update Password/i }))
 
     expect(updateUserPasswordMock).not.toHaveBeenCalled()
@@ -72,9 +71,9 @@ describe('PasswordUpdateForm', () => {
 
     render(<PasswordUpdateForm />)
 
-    await user.type(screen.getByLabelText('Current Password'), 'oldpass1')
-    await user.type(screen.getByLabelText('New Password'), 'newpass1')
-    await user.type(screen.getByLabelText('Confirm New Password'), 'newpass1')
+    await user.type(screen.getByLabelText('Current password'), 'oldpass1')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText('Confirm new password'), 'newpass1')
     await user.click(screen.getByRole('button', { name: /Update Password/i }))
 
     expect(updateUserPasswordMock).toHaveBeenCalledWith(

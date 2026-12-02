@@ -138,7 +138,7 @@ export function ProfileCompleteModal({
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div className="space-y-2">
               <Label htmlFor="modal-displayName">
-                Display Name <span className="text-danger-mark">*</span>
+                Display name <span className="text-danger-mark">*</span>
               </Label>
               <Input
                 id="modal-displayName"
@@ -162,7 +162,7 @@ export function ProfileCompleteModal({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="modal-jerseyNumber">Jersey Number</Label>
+              <Label htmlFor="modal-jerseyNumber">Jersey number</Label>
               <Input
                 id="modal-jerseyNumber"
                 type="number"

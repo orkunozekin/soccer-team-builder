@@ -31,7 +31,7 @@ export function MatchListRow({
     <li className="flex items-center gap-2">
       <Link
         href={href}
-        className="flex min-w-0 flex-1 items-center gap-4 rounded-lg py-3.5 outline-none transition-colors hover:bg-turf/60 focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex min-w-0 flex-1 items-center gap-4 rounded-lg px-2 py-3.5 outline-none transition-colors hover:bg-turf/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <MatchDateBlock date={matchDate} showMonth={false} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -46,7 +46,10 @@ export function MatchListRow({
             {status.label}
           </p>
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-fog" aria-hidden />
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-fog transition-transform duration-200 motion-safe:group-hover:translate-x-0.5"
+          aria-hidden
+        />
       </Link>
       {actions}
     </li>
