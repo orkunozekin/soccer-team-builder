@@ -8,9 +8,11 @@ import { cn } from '@/lib/utils'
 /**
  * Phone-only club section tabs pinned to the bottom of the viewport. The page
  * column reserves `CLUB_TAB_BAR_PADDING` so content and the footer clear it.
+ * It also sets `--club-tab-bar-offset` (the bar's height, 0 from md up) so
+ * bottom-sticky UI inside the page can sit above the bar instead of under it.
  */
 export const CLUB_TAB_BAR_PADDING =
-  'pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0'
+  '[--club-tab-bar-offset:calc(3.5rem+env(safe-area-inset-bottom))] md:[--club-tab-bar-offset:0px] pb-[var(--club-tab-bar-offset)]'
 
 export function ClubTabBar({
   sections,

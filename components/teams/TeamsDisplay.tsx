@@ -788,7 +788,9 @@ export function TeamsDisplay({
       )}
 
       {(editMode && editor.selection) || undoEntry ? (
-        <div className="sticky bottom-0 z-30 space-y-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        // Sit above the phone club tab bar when it shows (AppShell sets
+        // --club-tab-bar-offset); the bar already clears the safe area.
+        <div className="sticky bottom-[var(--club-tab-bar-offset,0px)] z-30 space-y-2 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-var(--club-tab-bar-offset,0px)))] pt-2">
           {undoEntry ? (
             <UndoSnackbar
               entry={undoEntry}
