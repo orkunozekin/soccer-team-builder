@@ -37,15 +37,9 @@ function mockDb() {
         scheduleDocs([{ id: 's2', name: 'Zeta', clubId: 'club1' }])
       ),
   }))
-  const get = vi.fn().mockResolvedValue(
-    scheduleDocs([
-      { id: 's1', name: 'Other club', clubId: 'club2' },
-      { id: 's2', name: 'Zeta', clubId: 'club1' },
-    ])
-  )
-  const collection = vi.fn(() => ({ where, get }))
+  const collection = vi.fn(() => ({ where }))
   vi.mocked(getAdminDb).mockReturnValue({ collection } as never)
-  return { where, get }
+  return { where }
 }
 
 function adminResult(
@@ -67,7 +61,7 @@ describe('GET /api/schedules', () => {
   })
 
   it('lists only the requested club for a club admin', async () => {
-    const { where, get } = mockDb()
+    const { where } = mockDb()
     vi.mocked(verifyClubAdmin).mockResolvedValue(
       adminResult({ isClubAdmin: true })
     )
@@ -79,7 +73,6 @@ describe('GET /api/schedules', () => {
     expect(res.status).toBe(200)
     expect(verifyClubAdmin).toHaveBeenCalledWith(expect.anything(), 'club1')
     expect(where).toHaveBeenCalledWith('clubId', '==', 'club1')
-    expect(get).not.toHaveBeenCalled()
     const body = await res.json()
     expect(body.schedules.map((s: { id: string }) => s.id)).toEqual(['s2'])
   })
@@ -96,28 +89,27 @@ describe('GET /api/schedules', () => {
     expect(where).not.toHaveBeenCalled()
   })
 
-  it('returns 403 without clubId unless the caller is a super user', async () => {
-    const { get } = mockDb()
-    vi.mocked(verifyClubAdmin).mockResolvedValue(adminResult({}))
-
-    const res = await GET(new NextRequest('http://localhost/api/schedules'))
-
-    expect(res.status).toBe(403)
-    expect(verifyClubAdmin).toHaveBeenCalledWith(expect.anything(), null)
-    expect(get).not.toHaveBeenCalled()
-  })
-
-  it('lists every club for a super user without clubId', async () => {
-    const { get } = mockDb()
+  it('filters by club for a super user too', async () => {
+    const { where } = mockDb()
     vi.mocked(verifyClubAdmin).mockResolvedValue(
       adminResult({ isClubAdmin: true, isSuperUser: true })
     )
 
-    const res = await GET(new NextRequest('http://localhost/api/schedules'))
+    const res = await GET(
+      new NextRequest('http://localhost/api/schedules?clubId=club1')
+    )
 
     expect(res.status).toBe(200)
-    expect(get).toHaveBeenCalled()
-    const body = await res.json()
-    expect(body.schedules).toHaveLength(2)
+    expect(where).toHaveBeenCalledWith('clubId', '==', 'club1')
+  })
+
+  it('returns 400 without clubId', async () => {
+    const { where } = mockDb()
+
+    const res = await GET(new NextRequest('http://localhost/api/schedules'))
+
+    expect(res.status).toBe(400)
+    expect(verifyClubAdmin).not.toHaveBeenCalled()
+    expect(where).not.toHaveBeenCalled()
   })
 })

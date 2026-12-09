@@ -58,15 +58,12 @@ function serializeDates(schedule: MatchSchedule): MatchSchedule {
   }
 }
 
-/**
- * Schedule list + create/edit. With `clubId`, lists and creates only that
- * club's schedules (club admins); without it, the super-user all-clubs view.
- */
+/** One club's schedule list + create/edit, for its club admins. */
 export function SchedulesManager({
   clubId,
   eyebrow,
 }: {
-  clubId?: string
+  clubId: string
   eyebrow: string
 }) {
   const [schedules, setSchedules] = useState<MatchSchedule[]>([])

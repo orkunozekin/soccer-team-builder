@@ -13,8 +13,9 @@ export async function GET(request: NextRequest) {
   try {
     const clubIdParam =
       request.nextUrl.searchParams.get('clubId')?.trim() || null
-    // With clubId: that club's admins (and super users). Without: super users
-    // only, via verifyClubAdmin's no-club branch.
+    if (!clubIdParam) {
+      return NextResponse.json({ error: 'clubId is required' }, { status: 400 })
+    }
     const { uid, isClubAdmin, error: authError } = await verifyClubAdmin(
       request,
       clubIdParam
@@ -37,11 +38,11 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const collection = adminDb.collection('schedules')
     // Equality-only filter; sorted in memory below, so no composite index.
-    const snap = clubIdParam
-      ? await collection.where('clubId', '==', clubIdParam).get()
-      : await collection.get()
+    const snap = await adminDb
+      .collection('schedules')
+      .where('clubId', '==', clubIdParam)
+      .get()
     const schedules = snap.docs
       .map(doc => mapScheduleDoc(doc.id, doc.data() as Record<string, unknown>))
       .sort((a, b) => a.name.localeCompare(b.name))
