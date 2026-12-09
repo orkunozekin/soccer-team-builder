@@ -11,7 +11,11 @@ import { SCHEDULE_TIMEZONE } from '@/types/schedule'
 
 export async function GET(request: NextRequest) {
   try {
-    const clubIdParam = request.nextUrl.searchParams.get('clubId')
+    const clubIdParam =
+      request.nextUrl.searchParams.get('clubId')?.trim() || null
+    if (!clubIdParam) {
+      return NextResponse.json({ error: 'clubId is required' }, { status: 400 })
+    }
     const { uid, isClubAdmin, error: authError } = await verifyClubAdmin(
       request,
       clubIdParam
@@ -34,7 +38,11 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const snap = await adminDb.collection('schedules').get()
+    // Equality-only filter; sorted in memory below, so no composite index.
+    const snap = await adminDb
+      .collection('schedules')
+      .where('clubId', '==', clubIdParam)
+      .get()
     const schedules = snap.docs
       .map(doc => mapScheduleDoc(doc.id, doc.data() as Record<string, unknown>))
       .sort((a, b) => a.name.localeCompare(b.name))

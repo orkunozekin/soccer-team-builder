@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ScheduleForm,
   type ScheduleFormValues,
@@ -58,7 +58,14 @@ function serializeDates(schedule: MatchSchedule): MatchSchedule {
   }
 }
 
-export default function AdminSchedulesPage() {
+/** One club's schedule list + create/edit, for its club admins. */
+export function SchedulesManager({
+  clubId,
+  eyebrow,
+}: {
+  clubId: string
+  eyebrow: string
+}) {
   const [schedules, setSchedules] = useState<MatchSchedule[]>([])
   const paged = useClientPagination(schedules)
   const { setPage } = paged
@@ -66,35 +73,44 @@ export default function AdminSchedulesPage() {
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list')
   const [editing, setEditing] = useState<MatchSchedule | null>(null)
   const [actionError, setActionError] = useState('')
+  const fetchGen = useRef(0)
 
   const refresh = useCallback(
     async (focusId?: string) => {
+      const gen = ++fetchGen.current
       setLoading(true)
       setActionError('')
       try {
-        const { schedules: list } = await listSchedulesAPI()
+        const { schedules: list } = await listSchedulesAPI(clubId)
+        if (gen !== fetchGen.current) return
         setSchedules(list.map(serializeDates))
         if (focusId) {
           const index = list.findIndex(item => item.id === focusId)
           if (index >= 0) setPage(Math.floor(index / LIST_PAGE_SIZE) + 1)
         }
       } catch (err) {
+        if (gen !== fetchGen.current) return
         setActionError(
           err instanceof Error ? err.message : 'Failed to load schedules'
         )
       } finally {
-        setLoading(false)
+        if (gen === fetchGen.current) setLoading(false)
       }
     },
-    [setPage]
+    [clubId, setPage]
   )
 
   useEffect(() => {
     void refresh()
+    const gens = fetchGen
+    return () => {
+      // Ignore responses that land after unmount or a club change.
+      gens.current++
+    }
   }, [refresh])
 
   const handleCreate = async (values: ScheduleFormValues) => {
-    await createScheduleAPI(values)
+    await createScheduleAPI(values, clubId)
     setMode('list')
     await refresh()
   }
@@ -140,9 +156,9 @@ export default function AdminSchedulesPage() {
   }
 
   return (
-    <div className="container mx-auto max-w-5xl px-4 py-8">
+    <div>
       <PageHeader
-        eyebrow="Super user"
+        eyebrow={eyebrow}
         title="Schedules"
         description="Recurring weekly or monthly match templates. Active schedules keep the next 3 matches visible for players."
         actions={

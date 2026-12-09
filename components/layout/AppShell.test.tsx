@@ -603,6 +603,7 @@ describe('AppShell', () => {
     const tabs = within(screen.getByRole('navigation', { name: 'Club tabs' }))
     expect(tabs.getAllByRole('link').map(link => link.textContent)).toEqual([
       'Matches',
+      'Schedules',
       'Roster',
       'Invites',
       'Settings',

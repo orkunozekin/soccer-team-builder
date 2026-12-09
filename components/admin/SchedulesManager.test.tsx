@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
-import AdminSchedulesPage from './page'
+import { SchedulesManager } from './SchedulesManager'
 import type { ScheduleFormValues } from '@/components/admin/ScheduleForm'
 import { listSchedulesAPI, updateScheduleAPI } from '@/lib/api/client'
 
@@ -50,7 +50,7 @@ it('paginates schedules and keeps a renamed schedule visible after saving', asyn
     schedules,
   })
   const user = userEvent.setup()
-  render(<AdminSchedulesPage />)
+  render(<SchedulesManager clubId="club1" eyebrow="Beta United" />)
   expect(await screen.findByText('Schedule 0')).toBeInTheDocument()
   expect(screen.queryByText('Schedule 10')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Go to next page' }))

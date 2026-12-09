@@ -1,7 +1,6 @@
 'use client'
 
 import {
-  CalendarClock,
   CalendarDays,
   ChartColumn,
   type LucideIcon,
@@ -15,7 +14,6 @@ import { ADMIN_NAV_LINKS } from '@/lib/utils/adminNavLinks'
 
 const ADMIN_NAV_ICONS: Record<string, LucideIcon> = {
   '/admin/matches': CalendarDays,
-  '/admin/schedules': CalendarClock,
   '/admin/locations': MapPin,
   '/admin/users': Users,
   '/admin/analytics': ChartColumn,
