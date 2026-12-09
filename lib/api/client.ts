@@ -483,10 +483,14 @@ export type ScheduleAPIPayload = {
   active?: boolean
 }
 
-export async function listSchedulesAPI(): Promise<{
+/** With `clubId`, lists that club's schedules; without it, all (super users). */
+export async function listSchedulesAPI(clubId?: string): Promise<{
   schedules: import('@/types/schedule').MatchSchedule[]
 }> {
-  const response = await apiRequest('/schedules', { method: 'GET' })
+  const path = clubId
+    ? `/schedules?clubId=${encodeURIComponent(clubId)}`
+    : '/schedules'
+  const response = await apiRequest(path, { method: 'GET' })
   if (!response.ok) {
     const error = await response.json()
     throw new Error(error.error || 'Failed to list schedules')
@@ -494,13 +498,16 @@ export async function listSchedulesAPI(): Promise<{
   return response.json()
 }
 
-export async function createScheduleAPI(payload: ScheduleAPIPayload): Promise<{
+export async function createScheduleAPI(
+  payload: ScheduleAPIPayload,
+  clubId?: string
+): Promise<{
   success: boolean
   schedule: import('@/types/schedule').MatchSchedule
 }> {
   const response = await apiRequest('/schedules', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(clubId ? { ...payload, clubId } : payload),
   })
   if (!response.ok) {
     const error = await response.json()

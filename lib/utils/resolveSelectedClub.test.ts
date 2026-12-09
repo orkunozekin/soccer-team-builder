@@ -116,6 +116,7 @@ describe('clubSubNavSections', () => {
       }).map(s => ({ id: s.id, href: s.href }))
     ).toEqual([
       { id: 'matches', href: '/c/jax/matches' },
+      { id: 'schedules', href: '/c/jax/schedules' },
       { id: 'roster', href: '/c/jax/roster' },
       { id: 'invites', href: '/c/jax/invites' },
       { id: 'settings', href: '/c/jax/settings' },
@@ -130,7 +131,7 @@ describe('clubSubNavSections', () => {
         allowPlayerInvites: false,
         isSuperUser: true,
       }).map(s => s.id)
-    ).toEqual(['matches', 'roster', 'invites', 'settings'])
+    ).toEqual(['matches', 'schedules', 'roster', 'invites', 'settings'])
   })
 })
 
@@ -155,6 +156,31 @@ describe('canAccessClubSection', () => {
         section: 'invites',
         role: 'player',
         allowPlayerInvites: true,
+      })
+    ).toBe(true)
+  })
+
+  it('allows schedules for club admins and super users, not players', () => {
+    expect(
+      canAccessClubSection({
+        section: 'schedules',
+        role: 'player',
+        allowPlayerInvites: true,
+      })
+    ).toBe(false)
+    expect(
+      canAccessClubSection({
+        section: 'schedules',
+        role: 'club_admin',
+        allowPlayerInvites: false,
+      })
+    ).toBe(true)
+    expect(
+      canAccessClubSection({
+        section: 'schedules',
+        role: 'player',
+        allowPlayerInvites: false,
+        isSuperUser: true,
       })
     ).toBe(true)
   })

@@ -2,6 +2,7 @@
 
 import {
   Calendar,
+  CalendarClock,
   type LucideIcon,
   MailPlus,
   Settings,
@@ -13,6 +14,7 @@ import type { ClubSubNavSection } from '@/lib/utils/resolveSelectedClub'
 
 export const CLUB_SECTION_ICONS: Record<ClubSubNavSection, LucideIcon> = {
   matches: Calendar,
+  schedules: CalendarClock,
   roster: Users,
   invites: MailPlus,
   settings: Settings,

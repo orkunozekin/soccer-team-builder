@@ -39,7 +39,12 @@ export function resolveEffectiveActiveClubId(input: {
   return resolveSelectedClubMembership(input)?.clubId ?? null
 }
 
-export type ClubSubNavSection = 'matches' | 'roster' | 'invites' | 'settings'
+export type ClubSubNavSection =
+  | 'matches'
+  | 'schedules'
+  | 'roster'
+  | 'invites'
+  | 'settings'
 
 /** Whether the viewer may open a club console section (nav + page gate). */
 export function canAccessClubSection(input: {
@@ -50,7 +55,11 @@ export function canAccessClubSection(input: {
 }): boolean {
   if (input.section === 'matches') return true
   const isClubAdmin = Boolean(input.isSuperUser) || input.role === 'club_admin'
-  if (input.section === 'roster' || input.section === 'settings') {
+  if (
+    input.section === 'schedules' ||
+    input.section === 'roster' ||
+    input.section === 'settings'
+  ) {
     return isClubAdmin
   }
   // invites
@@ -59,8 +68,9 @@ export function canAccessClubSection(input: {
 
 /**
  * Club-scoped section links for the sub-nav.
- * Matches uses `/c/[slug]/matches`. Roster / invites / settings are the
- * club-admin console (players see Invites only when allowPlayerInvites).
+ * Matches uses `/c/[slug]/matches`. Schedules / roster / invites / settings
+ * are the club-admin console (players see Invites only when
+ * allowPlayerInvites).
  */
 export function clubSubNavSections(input: {
   slug: string
@@ -81,6 +91,11 @@ export function clubSubNavSections(input: {
     isSuperUser: input.isSuperUser,
   })
   if (isClubAdmin) {
+    sections.push({
+      id: 'schedules',
+      label: 'Schedules',
+      href: `/c/${input.slug}/schedules`,
+    })
     sections.push({
       id: 'roster',
       label: 'Roster',
